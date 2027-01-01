@@ -63,8 +63,8 @@ Read in this order:
 ## 🎯 Key Features at a Glance
 
 ### Compression Engines
-- ⚡ **DEFLATE** (ZIP) - 220+ MB/s
-- 🔥 **LZMA2** (7z) - 56% compression ratio
+- ⚡ **DEFLATE** (ZIP) - 139 MB/s 1-core, 250 MB/s 8-core (libdeflate)
+- 🔥 **LZMA2** (7z) - 14% of original size on text
 - 🎯 **Brotli** - Modern balance
 - 📦 **Stored** - No compression
 
@@ -72,7 +72,7 @@ Read in this order:
 - **Incremental Backups** - Only compress new/changed files
 - **Scheduled Compression** - Set and forget automatic backups
 - **Native Finder Integration** - Context menus, Quick Look, Dock support
-- **Superior Speed** - 2-3x faster than 7-Zip
+- **Superior Speed** - 8–11× faster than 7-Zip ZIP (measured)
 
 ### Advanced
 - 🔒 AES-256 encryption
@@ -102,30 +102,25 @@ Read in this order:
 ## 🏆 Why BloodZip Will Win
 
 1. **Fastest** - 2-3x faster DEFLATE than competitors
-2. **Better Compression** - Slightly better LZMA2 than 7-Zip
+2. **Equal Compression** - LZMA2 parity with 7-Zip
 3. **More Features** - Incremental + scheduled (unique!)
 4. **Beautiful UI** - Native macOS vs ugly competitors
 5. **Finder Integration** - Deep OS integration competitors lack
 6. **Free** - No subscription required
-7. **Less Memory** - 50% less than 7-Zip
+7. **Modern Format** - zstd at 460+ MB/s, better ratio than ZIP -6
 8. **Innovative** - Features no competitor has
 
 ---
 
-## 📈 Performance Targets
+## 📈 Measured Performance (Apple M2, 8 cores)
 
-**vs 7-Zip:**
-- Speed: +267% faster (220 vs 60 MB/s)
-- Memory: -54% less (240 vs 520 MB)
-- UI: -94% latency (45ms vs 800ms)
-
-**vs WinZip:**
-- Speed: +47% faster (220 vs 150 MB/s)
-- Price: FREE (vs $10/year)
-
-**vs RAR:**
-- Speed: +175% faster (220 vs 80 MB/s)
-- Price: FREE (vs $30)
+- **DEFLATE level 6, 1 core**: 139 MB/s (libdeflate) vs 7-Zip 12 MB/s → 11× faster
+- **DEFLATE level 6, 8 cores**: 250 MB/s
+- **Fast mode (level 1, 8 cores)**: 644 MB/s
+- **zstd -3**: 460 MB/s, better ratio than ZIP -6
+- **LZMA2 ratio**: 14.4% vs 7-Zip 14.4% (parity)
+- **Price**: FREE (vs WinZip $10/yr, RAR $30)
+- Full results: `benchmarks/RESULTS.md`
 
 ---
 

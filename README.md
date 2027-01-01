@@ -53,8 +53,23 @@ bloodzip --split 25mb ~/large.zip ~/large*.zip
 bloodzip --compress --encrypt ~/private ~/private.zip
 ```
 
+## Measured Performance (Apple M2, 8 cores)
+
+Real numbers from `benchmarks/bench.py` on 30 MB text + 30 MB binary corpora
+(full tables and methodology in `benchmarks/RESULTS.md`):
+
+| Engine | Compress | Decompress | Ratio (text / bin) |
+|---|---:|---:|---|
+| ZIP -6 (zlib baseline) | 49 / 32 MB/s | 181 / 154 MB/s | 20.6% / 35.4% |
+| **libdeflate -6, 1 core** | **139 / 121 MB/s** | **1092 / 680 MB/s** | 20.6% / 34.9% |
+| **libdeflate -6, 8-core blocks** | **250 / 165 MB/s** | — | 20.6% / 35.3% |
+| Fast mode (level 1, 8 cores) | 644 / 437 MB/s | — | 25.8% / 39.0% |
+| zstd -3 (native format) | 460 / 475 MB/s | 885 / 759 MB/s | 20.4% / 32.9% |
+| LZMA2 / xz -6 (max ratio) | 5 / 7 MB/s | — | 14.5% / 23.5% |
+| 7-Zip 26.07 zip -mx6 | 12 / 15 MB/s | 294 / 203 MB/s | 19.8% / 34.3% |
+
 ## Technical Stack
 - Language: Blood (safe, fast, compiled)
-- UI Framework: Native macOS Cocoa
-- Compression: Custom optimized engines
+- UI Framework: Tauri + React (cross-platform: macOS, Windows, Linux)
+- Compression: libdeflate (DEFLATE), liblzma (LZMA2), libzstd (zstd)
 - Encryption: OpenSSL (AES-256-CBC)

@@ -202,8 +202,8 @@ pub fn feature_comparison() -> FeatureMatrix
 ## 🎯 Key Features at a Glance
 
 ### Compression
-- ⚡ **DEFLATE**: 200+ MB/s, ZIP-standard
-- 🔥 **LZMA2**: 56% size reduction, maximum compression
+- ⚡ **DEFLATE**: 139 MB/s 1-core / 250 MB/s 8-core (libdeflate), ZIP-standard
+- 🔥 **LZMA2**: 14% of original size on text, maximum compression
 - 🎯 **Brotli**: Modern compression algorithm
 - 📦 **Stored**: No compression, just packaging
 
@@ -238,14 +238,15 @@ pub fn feature_comparison() -> FeatureMatrix
 
 ---
 
-## 📈 Performance Targets
+## 📈 Measured Performance (Apple M2, 8 cores)
 
-| Metric | Target | vs 7-Zip | vs WinZip | vs RAR |
-|--------|--------|----------|-----------|--------|
-| **DEFLATE Speed** | 220 MB/s | +267% | +47% | +175% |
-| **LZMA2 Ratio** | 56.5% | -2.9% | N/A | -4.4% |
-| **Memory (1GB)** | 240 MB | -54% | -37% | -47% |
-| **UI Response** | 45ms | -94% | -62% | -77% |
+| Metric | Measured | 7-Zip 26.07 | Source |
+|--------|----------|-------------|--------|
+| **DEFLATE L6, 1 core** | 139 MB/s (libdeflate) | 12 MB/s | benchmarks/RESULTS.md |
+| **DEFLATE L6, 8 cores** | 250 MB/s | — | benchmarks/RESULTS.md |
+| **Fast mode L1, 8 cores** | 644 MB/s | — | benchmarks/RESULTS.md |
+| **zstd -3** | 460 MB/s | — | benchmarks/RESULTS.md |
+| **LZMA2 ratio (text)** | 14.4% | 14.4% | parity |
 
 ---
 

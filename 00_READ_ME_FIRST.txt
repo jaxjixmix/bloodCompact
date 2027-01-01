@@ -79,11 +79,11 @@ WHAT MAKES BLOODZIP SPECIAL
    ✓ Free (no subscription required)
    ✓ Beautiful, modern interface
 
-📊 PERFORMANCE
-   ✓ 220 MB/s DEFLATE compression
-   ✓ 56.5% compression ratio (LZMA2)
-   ✓ 240 MB memory usage
-   ✓ 45ms UI response time
+📊 PERFORMANCE (measured on Apple M2, see benchmarks/RESULTS.md)
+   ✓ 139 MB/s single-core DEFLATE L6 (libdeflate)
+   ✓ 250 MB/s with 8-core block parallelism
+   ✓ 460 MB/s with zstd (modern format)
+   ✓ 14.4% LZMA2 ratio on text (parity with 7-Zip)
 
 🎯 TARGET
    ✓ macOS users (15M+ market)
@@ -137,8 +137,8 @@ KEY FEATURES
 ================================================================================
 
 COMPRESSION ENGINES
-   ⚡ DEFLATE (ZIP)         - 200+ MB/s
-   🔥 LZMA2 (7z)           - 56% compression ratio
+   ⚡ DEFLATE (ZIP)         - 139 MB/s 1-core / 250 MB/s 8-core
+   🔥 LZMA2 (7z)           - 14% of original size on text
    🎯 Brotli               - Modern balance
    📦 Stored               - No compression
 

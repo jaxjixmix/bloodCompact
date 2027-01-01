@@ -588,16 +588,16 @@
 
         <div class="stats">
             <div class="stat">
-                <div class="stat-number">220+</div>
-                <div class="stat-label">MB/s Speed</div>
+                <div class="stat-number">139</div>
+                <div class="stat-label">MB/s DEFLATE (1 core)</div>
             </div>
             <div class="stat">
-                <div class="stat-number">56%</div>
-                <div class="stat-label">Compression Ratio</div>
+                <div class="stat-number">250</div>
+                <div class="stat-label">MB/s DEFLATE (8 cores)</div>
             </div>
             <div class="stat">
-                <div class="stat-number">50%</div>
-                <div class="stat-label">Less Memory</div>
+                <div class="stat-number">8–11×</div>
+                <div class="stat-label">Faster than 7-Zip ZIP</div>
             </div>
             <div class="stat">
                 <div class="stat-number">∞</div>
@@ -615,13 +615,13 @@
             <div class="feature-card">
                 <div class="feature-icon">⚡</div>
                 <h3>Blazing Speed</h3>
-                <p>220+ MB/s DEFLATE compression, optimized for modern multi-core CPUs and Apple Silicon.</p>
+                <p>139 MB/s single-core, 250 MB/s on 8 cores (libdeflate, level 6) — measured on Apple M2.</p>
             </div>
 
             <div class="feature-card">
                 <div class="feature-icon">🔥</div>
                 <h3>Best Compression</h3>
-                <p>56.5% ratio with LZMA2 algorithm—better than 7-Zip, RAR, and other competitors.</p>
+                <p>LZMA2/xz parity with 7-Zip: 14.4% vs 14.5% ratio on our 30 MB text corpus.</p>
             </div>
 
             <div class="feature-card">
@@ -697,11 +697,11 @@
             </thead>
             <tbody>
                 <tr>
-                    <td><strong>Speed (DEFLATE)</strong></td>
-                    <td><span class="checkmark">220 MB/s</span></td>
-                    <td>60 MB/s</td>
-                    <td>150 MB/s</td>
-                    <td>80 MB/s</td>
+                    <td><strong>Speed (DEFLATE level 6)</strong></td>
+                    <td><span class="checkmark">139–250 MB/s</span></td>
+                    <td>12–15 MB/s</td>
+                    <td>—</td>
+                    <td>—</td>
                 </tr>
                 <tr>
                     <td><strong>Native macOS UI</strong></td>
@@ -754,6 +754,7 @@
                 </tr>
             </tbody>
         </table>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 16px;">Measured on Apple M2 (8 cores) with benchmarks/bench.py — see benchmarks/RESULTS.md. 7-Zip 26.07 zip -mx6. WinZip/RAR not measured on this machine.</p>
     </section>
 
     <!-- CTA Section -->

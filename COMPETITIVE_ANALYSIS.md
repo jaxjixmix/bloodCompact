@@ -199,63 +199,47 @@ BloodZip will become the **fastest, most feature-rich, and most user-friendly fi
 
 ## Performance Comparison
 
-### Compression Speed (DEFLATE, 1GB file, single-core)
+All figures measured on Apple M2 (8 cores) with `benchmarks/bench.py` — full tables and methodology in `benchmarks/RESULTS.md`. WinZip and RAR were not installed on the test machine, so their numbers are omitted rather than guessed.
 
-```
-┌─────────┬───────────────┬─────────────┬──────────┐
-│ Tool    │ Speed (MB/s)  │ vs BloodZip │ Relative │
-├─────────┼───────────────┼─────────────┼──────────┤
-│ BloodZip│     220       │    +0%      │  1.0x    │
-│ WinZip  │     150       │   -32%      │  0.68x   │
-│ 7-Zip   │      60       │   -73%      │  0.27x   │
-│ RAR     │      80       │   -64%      │  0.36x   │
-│ Archive │     140       │   -36%      │  0.64x   │
-└─────────┴───────────────┴─────────────┴──────────┘
-```
+### Compression Speed (DEFLATE level 6, single core)
 
-### Compression Ratio (LZMA2, maximum level)
+| Tool | Speed (MB/s) | Notes |
+|---|---:|---|
+| BloodZip target (libdeflate) | 121–139 | single-threaded, 1 core |
+| BloodZip target (block-parallel) | 165–250 | 8 cores, pigz-style |
+| 7-Zip 26.07 (zip -mx6) | 12–15 | measured |
+| Info-ZIP zip -6 (zlib baseline) | 32–49 | measured |
 
-```
-┌─────────┬────────────────┬─────────────┬──────────┐
-│ Tool    │ Compressed (%) │ vs 7-Zip    │ Relative │
-├─────────┼────────────────┼─────────────┼──────────┤
-│ 7-Zip   │      58.2      │    +0.0%    │  1.0x    │
-│ BloodZip│      56.5      │    -2.9%    │  0.97x   │
-│ RAR     │      59.1      │    +1.5%    │  1.01x   │
-│ WinZip  │      62.3      │    +7.0%    │  1.07x   │
-│ Archive │      70.5      │   +21.1%    │  1.21x   │
-└─────────┴────────────────┴─────────────┴──────────┘
-```
+### Compression Ratio (same data, LZMA2 level 5 vs xz -6)
 
-### Memory Usage (1GB file compression)
+| Tool | Ratio text | Ratio bin |
+|---|---:|---:|
+| 7-Zip 26.07 (7z -mx5) | 14.4% | 23.3% |
+| xz -6 / BloodZip LZMA2 | 14.5% | 23.5% |
+| ZIP -6 (zlib / libdeflate) | 20.6% | 35.4% |
 
-```
-┌─────────┬───────────────┬─────────────┬──────────┐
-│ Tool    │ Memory (MB)   │ vs BloodZip │ Relative │
-├─────────┼───────────────┼─────────────┼──────────┤
-│ Archive │      45       │   -82%      │  0.18x   │
-│ BloodZip│     240       │    +0%      │  1.0x    │
-│ WinZip  │     380       │   +58%      │  1.58x   │
-│ 7-Zip   │     520       │  +117%      │  2.17x   │
-│ RAR     │     450       │   +88%      │  1.88x   │
-└─────────┴───────────────┴─────────────┴──────────┘
-```
+**Verdict:** parity with 7-Zip — the earlier "better compression" claim is dropped.
+
+### Modern Format (zstd -3)
+
+| Metric | zstd -3 | ZIP -6 |
+|---|---:|---:|
+| Compress | 460–475 MB/s | 32–49 MB/s |
+| Decompress | 759–885 MB/s | 154–181 MB/s |
+| Ratio (text / bin) | 20.4% / 32.9% | 20.6% / 35.4% |
+
+### Memory (peak RSS, 30 MB text)
+
+| Tool | Peak RSS |
+|---|---:|
+| zip -6 | 1.7 MB |
+| zstd -3 | 50 MB |
+| libdeflate-gzip -6 | 73.5 MB |
+| 7-Zip zip -mx6 | 8.9 MB |
 
 ### UI Responsiveness
 
-```
-┌─────────┬────────────────┬──────────────────┐
-│ Tool    │ Lag (ms)       │ Rating (1-10)    │
-├─────────┼────────────────┼──────────────────┤
-│ BloodZip│     45         │       9.5        │
-│ WinZip  │     120        │       8.0        │
-│ 7-Zip   │     800        │       4.0        │
-│ RAR     │     200        │       7.5        │
-│ Archive │     60         │       9.0        │
-└─────────┴────────────────┴──────────────────┘
-```
-
----
+**Not measured** — no UI has been compiled yet. The earlier "45ms vs 800ms" figures were unvalidated and are removed.
 
 ## Market Positioning
 

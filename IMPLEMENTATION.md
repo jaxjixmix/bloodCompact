@@ -367,17 +367,23 @@ Retention:
 - Archive old backups to external drive
 ```
 
-### 8. PERFORMANCE TARGETS
+### 8. PERFORMANCE TARGETS (measured-backed, Apple M2)
 
-#### Compression Speed (DEFLATE, Single-core)
-- 1MB file: > 200 MB/s
-- 100MB file: > 180 MB/s
-- 1GB file: > 150 MB/s
+Full data: `benchmarks/RESULTS.md` — reproduce with `python3 benchmarks/bench.py`.
 
-#### LZMA2 Compression Ratio
-- Text: < 0.4x (better than 7-Zip 19.x)
-- Binary: < 0.5x (comparable to 7-Zip 21.x)
-- Mixed: < 0.55x (slightly better than RAR 6.x)
+#### Compression Speed (DEFLATE level 6)
+- libdeflate, single-core: 121–139 MB/s (zlib: 32–49; 7-Zip zip -mx6: 12–15)
+- libdeflate, 8-core blocks: 165–250 MB/s
+- level 1, 8-core blocks: 437–644 MB/s
+
+#### LZMA2 Compression Ratio (30 MB corpora)
+- Text: 14.4% (7-Zip 7z -mx5: 14.4% — parity)
+- Binary: 23.3% (7-Zip: 23.3% — parity)
+- ZIP level 6 (zlib/libdeflate): text 20.6%, binary 35.4%
+
+#### Modern Format (zstd -3)
+- Compress: 460–475 MB/s; Decompress: 759–885 MB/s
+- Ratio: text 20.4%, binary 32.9% (better than ZIP -6 at 9–15× the speed)
 
 #### Memory Usage
 - UI idle: < 50MB

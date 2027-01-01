@@ -13,13 +13,13 @@
 ## ⚡ Why BloodZip?
 
 ### Fastest
-- **220+ MB/s DEFLATE** (2-3x faster than 7-Zip)
-- **2-3x** faster compression than competitors
-- Optimized for modern Intel & Apple Silicon CPUs
+- **139–250 MB/s DEFLATE level 6** (libdeflate, single-core → 8-core blocks)
+- **8–11× faster than 7-Zip's ZIP** (12–15 MB/s measured on Apple M2)
+- **460+ MB/s** with zstd mode — equal or better ratio than ZIP -6
 
 ### Best Compression
-- **56.5% ratio with LZMA2** (better than 7-Zip)
-- Multiple algorithms: DEFLATE, LZMA2, Brotli
+- **LZMA2/xz parity with 7-Zip**: 14.4% vs 14.5% on our 30 MB text corpus
+- Multiple algorithms: DEFLATE, LZMA2, Brotli, zstd
 - Solid archive support for maximum compression
 
 ### Unique Features ✨
@@ -82,7 +82,7 @@ cat QUICK_START.md
 
 ### Core Compression
 - ⚡ **DEFLATE** (ZIP standard) - 200+ MB/s
-- 🔥 **LZMA2** (Maximum compression) - 56% ratio
+- 🔥 **LZMA2** (Maximum compression) - 14% of original size on text
 - 🎯 **Brotli** (Modern balance)
 - 📦 **Stored** (No compression)
 
@@ -115,15 +115,20 @@ cat QUICK_START.md
 
 ## 📈 Performance vs Competitors
 
-| Metric | BloodZip | 7-Zip | WinZip | RAR |
-|--------|----------|-------|--------|-----|
-| **DEFLATE Speed** | 220 MB/s | 60 MB/s | 150 MB/s | 80 MB/s |
-| **LZMA2 Ratio** | 56.5% | 58.2% | N/A | 59.1% |
-| **Memory (1GB)** | 240 MB | 520 MB | 380 MB | 450 MB |
-| **UI Response** | 45ms | 800ms | 120ms | 200ms |
+Measured on Apple M2 (8 cores), 30 MB text + 30 MB binary corpora — see [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).
+
+| Metric | BloodZip (target) | 7-Zip 26.07 | WinZip | RAR |
+|--------|------------------|-------------|--------|-----|
+| **DEFLATE level 6, 1 core** | 139 MB/s (libdeflate) | 12 MB/s | — | — |
+| **DEFLATE level 6, 8 cores** | 250 MB/s | — | — | — |
+| **Fast mode (level 1, 8 cores)** | 644 MB/s | — | — | — |
+| **zstd -3 (native format)** | 460 MB/s | — | — | — |
+| **LZMA2 max ratio (text)** | 14.4% | 14.4% | — | — |
 | **Native macOS UI** | ✓ | ✗ | ~ | ~ |
 | **Finder Integration** | ✓ | ✗ | ✗ | ~ |
 | **Price** | Free | Free | $10/yr | $30 |
+
+WinZip and RAR were not installed on the test machine, so their numbers are omitted rather than guessed.
 
 ---
 

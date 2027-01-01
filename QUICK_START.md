@@ -320,8 +320,8 @@ benchmark.blood (independent)
 - [ ] Special characters in filenames handled
 
 ### Performance Tests
-- [ ] DEFLATE: > 150 MB/s (single-core)
-- [ ] LZMA2: < 60% size (high compression)
+- [ ] DEFLATE level 6: ≥ 120 MB/s single-core (libdeflate) on 30 MB text
+- [ ] LZMA2: ≤ 25% size on text/bin corpora (parity with 7-Zip)
 - [ ] Memory: < 256MB for 1GB file
 - [ ] UI: < 100ms responsiveness
 - [ ] Multi-core: Scales with thread count
@@ -447,7 +447,7 @@ brew install bloodzip
 - [ ] List archive contents
 
 ### Performance
-- [ ] DEFLATE > 150 MB/s
+- [ ] DEFLATE ≥ 120 MB/s single-core (libdeflate), ≥ 250 MB/s 8-core
 - [ ] Memory < 256MB typical
 - [ ] Startup < 500ms
 - [ ] UI responsive < 100ms

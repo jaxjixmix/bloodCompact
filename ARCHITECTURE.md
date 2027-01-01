@@ -176,15 +176,19 @@ bloodzip --repair ARCHIVE OUTPUT
 - All algorithms and levels
 - HTML report generation
 
-## Performance Targets
+## Performance Targets (measured-backed)
 
-| Metric | Target | vs 7-Zip | vs WinZip | vs RAR |
-|--------|--------|----------|-----------|--------|
-| DEFLATE speed | >200 MB/s | +50% | +30% | +40% |
-| LZMA2 ratio | <60% | Equal | N/A | -5% |
-| UI responsiveness | <100ms | Better | Equal | Equal |
-| Memory usage | <256MB | -30% | -20% | -25% |
-| Startup time | <500ms | Better | Equal | Better |
+Apple M2, 8 cores, 30 MB text + 30 MB binary corpora — see `benchmarks/RESULTS.md`.
+
+| Metric | Target | 7-Zip 26.07 | Notes |
+|--------|--------|-------------|-------|
+| DEFLATE L6, 1 core | 139 MB/s (libdeflate) | 12 MB/s | 11× faster |
+| DEFLATE L6, 8 cores | 250 MB/s (block-parallel) | — | pigz-style |
+| Fast mode L1, 8 cores | 644 MB/s | — | ~5 pp worse ratio |
+| zstd -3 | 460 MB/s | — | better ratio than ZIP -6 |
+| LZMA2 ratio (text / bin) | 14.4% / 23.3% | 14.4% / 23.3% | parity |
+| Peak RSS (DEFLATE) | 1.7–74 MB | 8.9 MB | streaming |
+| UI responsiveness | unmeasured | — | no UI built yet |
 
 ## Feature Comparison Matrix
 

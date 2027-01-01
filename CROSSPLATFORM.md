@@ -253,7 +253,7 @@ npm run tauri build -- --target x86_64-unknown-linux-gnu # Linux
 ## Performance Considerations
 
 ### Compression Speed
-- **Blood core**: 220+ MB/s (DEFLATE)
+- **Blood core**: 139 MB/s single-core / 250 MB/s 8-core DEFLATE L6 (libdeflate), 460 MB/s zstd — see benchmarks/RESULTS.md
 - **IPC overhead**: Minimal (async communication)
 - **UI responsiveness**: 60fps maintained via progress events
 

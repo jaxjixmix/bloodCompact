@@ -31,7 +31,7 @@ bloodcompact/
 
 ### Compression Engines
 - ⚡ **DEFLATE** (ZIP standard): 200+ MB/s
-- 🔥 **LZMA2** (Maximum ratio): 56% size reduction
+- 🔥 **LZMA2** (Maximum ratio): 14% of original size on text (parity with 7-Zip)
 - 🎯 **Brotli** (Modern balance)
 - 📦 **Stored** (No compression)
 
@@ -58,16 +58,20 @@ bloodcompact/
 
 ---
 
-## 📈 Performance Targets
+## 📈 Measured Performance (Apple M2, 8 cores)
 
-| Metric | BloodZip | 7-Zip | WinZip | RAR |
-|--------|----------|-------|--------|-----|
-| DEFLATE Speed | 220 MB/s | 60 MB/s | 150 MB/s | 80 MB/s |
-| LZMA2 Ratio | 56.5% | 58.2% | N/A | 59.1% |
-| Memory (1GB) | 240 MB | 520 MB | 380 MB | 450 MB |
-| UI Responsiveness | 45ms | 800ms | 120ms | 200ms |
+Full data: `benchmarks/RESULTS.md` (reproduce with `python3 benchmarks/bench.py`).
 
-**Result**: 2-3x faster than 7-Zip, better compression than RAR, beautifully designed.
+| Metric | BloodZip (target) | 7-Zip 26.07 | Notes |
+|--------|------------------|-------------|-------|
+| DEFLATE level 6, 1 core | 139 MB/s (libdeflate) | 12 MB/s (zip -mx6) | 11× faster |
+| DEFLATE level 6, 8 cores | 250 MB/s | — | block-parallel (pigz-style) |
+| Fast mode (level 1, 8 cores) | 644 MB/s | — | ~5 pp worse ratio |
+| zstd -3 (native format) | 460 MB/s | — | better ratio than ZIP -6 |
+| LZMA2 ratio (text / bin) | 14.4% / 23.3% | 14.4% / 23.3% | parity |
+| Peak RSS (DEFLATE) | 1.7–74 MB | 8.9 MB | streaming |
+
+**Result**: 8–11× faster than 7-Zip's ZIP at equal settings, parity on LZMA2 ratio.
 
 ---
 
