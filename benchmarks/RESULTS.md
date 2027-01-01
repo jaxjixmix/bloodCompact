@@ -2,6 +2,10 @@
 
 > **Status:** Measured on real hardware (Jan 2026). Replaces the earlier
 > aspirational numbers ("220 MB/s", "56.5% ratio") that were never run.
+>
+> **No BloodZip binary exists yet** — every row measures an existing tool or library.
+> "BloodZip target" rows are libdeflate (the engine BloodZip's DEFLATE will bind to),
+> measured directly. There is no BloodZip row because there is nothing to measure.
 
 ## Environment
 

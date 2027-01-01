@@ -80,11 +80,13 @@ h1,h2,h3,p,ul,ol,figure{margin:0}
 .bar-track{grid-column:1/-1;height:6px;background:var(--rule-soft);overflow:hidden}
 .bar{display:block;height:100%;background:var(--ink-faint);transform-origin:left;animation:grow .9s cubic-bezier(.16,1,.3,1) both}
 .bar-row.hot .bar{background:var(--red)}
-.bar-row:nth-child(1) .bar{animation-delay:.04s}
-.bar-row:nth-child(2) .bar{animation-delay:.1s}
-.bar-row:nth-child(3) .bar{animation-delay:.16s}
-.bar-row:nth-child(4) .bar{animation-delay:.22s}
-.bar-row:nth-child(5) .bar{animation-delay:.28s}
+.bar-row:nth-child(2) .bar{animation-delay:.04s}
+.bar-row:nth-child(3) .bar{animation-delay:.1s}
+.bar-row:nth-child(4) .bar{animation-delay:.16s}
+.bar-row:nth-child(5) .bar{animation-delay:.22s}
+.bar-row:nth-child(6) .bar{animation-delay:.28s}
+.bar-row.planned .bar-track{background:transparent;border:1px dashed var(--rule)}
+.bar-row.planned .bar-label{color:var(--ink)}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .lab-note{font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--ink-faint);margin-top:16px}
 
@@ -210,6 +212,11 @@ tr.target td{background:rgba(224,69,79,.08)}
         <span class="unit">MB/s</span>
       </div>
       <ol class="bars">
+        <li class="bar-row planned">
+          <span class="bar-label">BloodZip · not built yet</span>
+          <span class="bar-val">n/a</span>
+          <span class="bar-track"><span class="bar" style="width:0%"></span></span>
+        </li>
         <li class="bar-row">
           <span class="bar-label">7-Zip 26.07 · zip -mx6</span>
           <span class="bar-val">12.0</span>
@@ -236,14 +243,14 @@ tr.target td{background:rgba(224,69,79,.08)}
           <span class="bar-track"><span class="bar" style="width:100%"></span></span>
         </li>
       </ol>
-      <p class="lab-note">30 MB text corpus · Apple M2 · 8 cores. Red bars are the BloodZip target. zstd is a different format, shown for context.</p>
+      <p class="lab-note">30 MB text corpus · Apple M2 · 8 cores. BloodZip has no compiled binary yet, so it has no bar. Red bars are libdeflate, the engine BloodZip will bind to, measured directly. zstd is a different format, shown for context.</p>
     </aside>
   </section>
 
   <section class="wrap section" id="numbers">
     <div class="sec-head">
       <h2>The numbers</h2>
-      <p>Measured on Apple M2 (8 cores), macOS 26.6, against 30 MB text and 30 MB binary corpora. No vendor figures and no estimated scores: the script lives in the repository and you can rerun it.</p>
+      <p>Measured on Apple M2 (8 cores), macOS 26.6, against 30 MB text and 30 MB binary corpora. BloodZip itself is not built yet, so it has no row: rows tagged BloodZip target are libdeflate, the engine its DEFLATE will bind to, measured directly. The script is in the repository and you can rerun it.</p>
     </div>
 
     <div class="table-wrap">
@@ -274,14 +281,14 @@ tr.target td{background:rgba(224,69,79,.08)}
             <td>32.9%</td>
           </tr>
           <tr class="target">
-            <td>libdeflate -6 · 8-core blocks <span class="tag">target</span></td>
+            <td>libdeflate -6 · 8-core blocks <span class="tag">BloodZip target</span></td>
             <td>249.5</td>
             <td>164.6</td>
             <td>20.6%</td>
             <td>35.3%</td>
           </tr>
           <tr class="target">
-            <td>libdeflate -6 · 1 core <span class="tag">target</span></td>
+            <td>libdeflate -6 · 1 core <span class="tag">BloodZip target</span></td>
             <td>139.0</td>
             <td>120.6</td>
             <td>20.6%</td>
@@ -327,6 +334,7 @@ tr.target td{background:rgba(224,69,79,.08)}
     </div>
 
     <ul class="notes">
+      <li>There is no BloodZip row: the engine is not implemented yet. Rows tagged BloodZip target are libdeflate, the library its DEFLATE will bind to.</li>
       <li>Decompression: libdeflate 1092 / 680 MB/s (text / binary); Info-ZIP unzip 181 / 154; 7-Zip extract 294 / 203.</li>
       <li>Peak RSS on the 30 MB text file: zip 1.7 MB; zstd 50 MB; libdeflate 73.5 MB; 7-Zip zip 8.9 MB.</li>
       <li>LZMA2 is at parity with 7-Zip on this corpus (14.4% vs 14.4% text), not ahead of it. Ratios depend on the data.</li>
