@@ -405,7 +405,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
       </div>
       <div class="spec">
         <h3>Interfaces</h3>
-        <p>A CLI (zip, unzip, list, test, bench) and a native macOS app in <code>gui/</code> with Create archive and Extract tabs and system file pickers. Planned: Finder services, scheduling, and Windows and Linux fronts.</p>
+        <p>A CLI (zip, unzip, list, test, bench) and a native macOS app in <code>gui/</code> with Create archive and Extract tabs and system file pickers. On launch the app installs Finder Quick Actions (right-click → Compress with BloodZip / Extract with BloodZip). Planned: scheduling and Windows and Linux fronts.</p>
       </div>
       <div class="spec">
         <h3>Automation</h3>
@@ -421,7 +421,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
   <section class="wrap section" id="app">
     <div class="sec-head">
       <h2>The app</h2>
-      <p>A native macOS window written in Blood on the <code>ui</code> package: no Electron, no web view. Create archive adds files or folders through the system picker, picks the .zip and level 1 / 6 / 9, and compresses on the worker pool. Extract verifies every member's CRC-32 before writing and skips unsafe paths.</p>
+      <p>A native macOS window written in Blood on the <code>ui</code> package: no Electron, no web view. Create archive adds files or folders through the system picker, picks the .zip and level 1 / 6 / 9, and compresses on the worker pool. Extract verifies every member's CRC-32 before writing and skips unsafe paths. On launch it installs two Finder Quick Actions — <strong>Compress with BloodZip</strong> and <strong>Extract with BloodZip</strong> — into the right-click menu.</p>
     </div>
     <figure>
       <img src="gui-create.png" alt="BloodZip macOS app, Create archive tab: file list, archive destination, level selector and Compress button" style="width: 100%; display: block; border: 1px solid var(--rule); border-radius: 2px;">
@@ -442,6 +442,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
           <li>BloodZip 0.2.0: ZIP writer/reader, slicing-by-8 CRC-32 with combine, stored + DEFLATE members, block-parallel DEFLATE (2 MiB chunks, stitched streams), CLI, 17 tests</li>
           <li>Level 6 with 8 workers: 555 / 468 MB/s (text / binary) — 2.2–2.8× libdeflate's 8-core path; 35–46× 7-Zip's ZIP</li>
           <li>Native macOS app (<code>gui/</code>, Blood <code>ui</code> + <code>ui.desktop</code>): Create archive / Extract tabs, system file pickers, parallel compression, CRC-checked safe extraction</li>
+          <li>Finder Quick Actions installed on first launch: right-click → Compress with BloodZip / Extract with BloodZip; <code>bloodzip finder install|remove|status</code></li>
           <li>Architecture, competitive analysis, roadmap and benchmark harness</li>
         </ul>
       </div>
@@ -450,7 +451,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
         <ul>
           <li>Parallel decode; streaming I/O for large files</li>
           <li>zstd and LZMA2 members; encryption and archive repair</li>
-          <li>Finder services and scheduling; Windows and Linux front ends</li>
+          <li>Scheduler; Windows and Linux front ends</li>
         </ul>
       </div>
       <div class="status-col later">

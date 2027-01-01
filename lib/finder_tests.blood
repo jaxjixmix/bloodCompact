@@ -1,0 +1,49 @@
+namespace bloodzip
+
+test "finder actions install and remove under a fake HOME" {
+    provide { std.sys.SystemFs, std.sys.Env.Test, std.sys.Process.Test, std.sys.Stdio.Null } {
+        let root = "/tmp/bloodzip-finder-test"
+        if exists_fn(root) {
+            std.sys.Fs.remove_tree(root)?
+        }
+        std.sys.Fs.make_dir_all(root)?
+        std.sys.Env.Test.set("HOME", root)
+        defer std.sys.Fs.remove_tree(root)?
+
+        assert !finder_actions_installed()
+        let r = install_finder_actions("/Applications/BloodZip.app/Contents/MacOS/bloodzip")?
+        assert r.count == 2u64
+        assert r.dir.ends_with("Library/Services")
+        assert finder_actions_installed()
+
+        let base = std.path.join(root, "Library/Services")
+        let doc1 = std.sys.Fs.read_text(std.path.join(base.clone(), "Compress with BloodZip.workflow/Contents/Resources/document.wflow"))?
+        assert doc1.contains("Run Shell Script")
+        assert doc1.contains("BIN=\"/Applications/BloodZip.app/Contents/MacOS/bloodzip\"")
+        assert doc1.contains("Archive.zip")
+        assert doc1.contains("<integer>1</integer>")
+        let info1 = std.sys.Fs.read_text(std.path.join(base.clone(), "Compress with BloodZip.workflow/Contents/Info.plist"))?
+        assert info1.contains("Compress with BloodZip")
+        assert info1.contains("runWorkflowAsService")
+        assert info1.contains("com.apple.finder")
+
+        let doc2 = std.sys.Fs.read_text(std.path.join(base.clone(), "Extract with BloodZip.workflow/Contents/Resources/document.wflow"))?
+        assert doc2.contains("unzip")
+        assert doc2.contains("BIN=\"/Applications/BloodZip.app/Contents/MacOS/bloodzip\"")
+
+        // A path that would break the shell action is refused.
+        let bad = install_finder_actions("/tmp/evil\"path")
+        assert bad is .Err { .. }
+
+        let n = remove_finder_actions()?
+        assert n == 2u64
+        assert !finder_actions_installed()
+    }
+}
+
+priv fn exists_fn(path: str) -> bool needs { std.sys.Fs } {
+    let ok: bool = try { std.sys.Fs.exists(path)? } catch {
+        std.sys.IoError { .. } => false
+    }
+    ok
+}

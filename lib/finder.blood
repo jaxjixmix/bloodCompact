@@ -1,0 +1,359 @@
+/// Finder Quick Actions: installs Automator workflow bundles into
+/// ~/Library/Services so Finder's right-click menu (Quick Actions / Services)
+/// offers "Compress with BloodZip" and "Extract with BloodZip". Each workflow
+/// runs a shell script that calls the BloodZip CLI with the selected paths.
+namespace bloodzip
+
+@derive(Eq, Show)
+pub struct FinderActions {
+    pub dir: str,
+    pub count: u64,
+}
+
+@derive(Eq, Show)
+pub enum FinderError {
+    NoHome,
+    BadCliPath,
+    WriteFailed { what: str },
+    RemoveFailed,
+}
+
+pub fn services_dir() -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    if home.len() == 0u64 {
+        ""
+    } else {
+        std.path.join(home, "Library/Services")
+    }
+}
+
+pub fn finder_actions_installed() -> bool needs { std.sys.Env, std.sys.Fs } {
+    let dir = services_dir()
+    if dir.len() == 0u64 {
+        return false
+    }
+    let doc = std.path.join(dir, "Compress with BloodZip.workflow/Contents/Resources/document.wflow")
+    let ok: bool = try { std.sys.Fs.exists(doc)? } catch {
+        std.sys.IoError { .. } => false
+    }
+    ok
+}
+
+/// Write the two workflow bundles. `cli_path` is the absolute path to the
+/// BloodZip CLI binary, baked into each action's shell script.
+struct WorkflowSpec {
+    title: str
+    ident: str
+    script: str
+}
+
+pub fn install_finder_actions(cli_path: str) -> Result<FinderActions, FinderError> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let dir = services_dir()
+    if dir.len() == 0u64 {
+        return .Err(FinderError.NoHome)
+    }
+    if cli_path.len() == 0u64 || cli_path.contains("\"") || cli_path.contains("$") || cli_path.contains("`")
+        || cli_path.contains("\\") || cli_path.contains("\n") {
+        return .Err(FinderError.BadCliPath)
+    }
+    let compress = std.path.join(dir, "Compress with BloodZip.workflow")
+    write_workflow(compress, WorkflowSpec {
+        title: "Compress with BloodZip"
+        ident: "app.bloodzip.quickaction.compress"
+        script: compress_script(cli_path)
+    })?
+    let extract = std.path.join(dir, "Extract with BloodZip.workflow")
+    write_workflow(extract, WorkflowSpec {
+        title: "Extract with BloodZip"
+        ident: "app.bloodzip.quickaction.extract"
+        script: extract_script(cli_path)
+    })?
+    refresh_services()
+    .Ok(FinderActions { dir: dir, count: 2u64 })
+}
+
+pub fn remove_finder_actions() -> Result<u64, FinderError> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let dir = services_dir()
+    if dir.len() == 0u64 {
+        return .Err(FinderError.NoHome)
+    }
+    let compress = std.path.join(dir, "Compress with BloodZip.workflow")
+    let extract = std.path.join(dir, "Extract with BloodZip.workflow")
+    let removed: u64 = 0
+    if exists(compress) {
+        try { std.sys.Fs.remove_tree(compress)? } catch { _ => return .Err(FinderError.RemoveFailed) }
+        removed = removed + 1u64
+    }
+    if exists(extract) {
+        try { std.sys.Fs.remove_tree(extract)? } catch { _ => return .Err(FinderError.RemoveFailed) }
+        removed = removed + 1u64
+    }
+    refresh_services()
+    .Ok(removed)
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } {
+    let ok: bool = try { std.sys.Fs.exists(path)? } catch {
+        std.sys.IoError { .. } => false
+    }
+    ok
+}
+
+priv fn refresh_services() needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command("/System/Library/CoreServices/pbs")
+    std.sys.arg(mut cmd, "-update")
+    try {
+        let _out = std.sys.Process.run(cmd)?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("bloodzip: could not refresh Finder services (pbs -update)")
+        std.sys.Nonzero { .. } => std.sys.Stdio.eprintln("bloodzip: pbs -update reported an error")
+    }
+}
+
+priv fn write_workflow(bundle: str, spec: WorkflowSpec) -> Result<(), FinderError> needs { std.sys.Fs } {
+    let contents = std.path.join(bundle, "Contents")
+    let resources = std.path.join(contents.clone(), "Resources")
+    try { std.sys.Fs.make_dir_all(resources.clone())? } catch { _ => return .Err(FinderError.WriteFailed { what: "bundle folder" }) }
+    try { std.sys.Fs.write(std.path.join(contents, "Info.plist"), std.bytes.of_str(info_plist(spec.title, spec.ident)))? } catch {
+        _ => return .Err(FinderError.WriteFailed { what: "Info.plist" })
+    }
+    try { std.sys.Fs.write(std.path.join(resources, "document.wflow"), std.bytes.of_str(document_wflow(spec.script)))? } catch {
+        _ => return .Err(FinderError.WriteFailed { what: "document.wflow" })
+    }
+    .Ok(())
+}
+
+/// Shell script for "Compress with BloodZip": one item becomes <name>.zip next
+/// to it; several become Archive.zip in the folder of the first item.
+priv fn compress_script(cli_path: str) -> str {
+    let s = "BIN=\""
+    s.push(cli_path)
+    s.push("\"\n")
+    s.push(r#"if [ $# -eq 0 ]; then exit 0; fi
+first="$1"
+dir="$(dirname "$first")"
+if [ $# -eq 1 ]; then
+  base="$(basename "$first")"
+  out="$dir/$base.zip"
+else
+  out="$dir/Archive.zip"
+fi
+"$BIN" zip -l 6 "$out" "$@" || exit 1
+open -R "$out"
+"#)
+    s
+}
+
+/// Shell script for "Extract with BloodZip": each selected .zip extracts into a
+/// folder named after the archive, next to it.
+priv fn extract_script(cli_path: str) -> str {
+    let s = "BIN=\""
+    s.push(cli_path)
+    s.push("\"\n")
+    s.push(r#"done_any=0
+for a in "$@"; do
+  case "$a" in
+    *.zip|*.ZIP)
+      dest="${a%.*}"
+      "$BIN" unzip "$a" "$dest" || exit 1
+      done_any=1
+      ;;
+  esac
+done
+if [ "$done_any" -eq 1 ]; then
+  last="$@"
+  for a in "$@"; do
+    case "$a" in *.zip|*.ZIP) last="${a%.*}" ;; esac
+  done
+  open -R "$last"
+fi
+"#)
+    s
+}
+
+priv fn info_plist(title: str, ident: str) -> str {
+    let s = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>"#
+    s.push(title)
+    s.push(r#"</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>runWorkflowAsService</string>
+			<key>NSRequiredContext</key>
+			<dict>
+				<key>NSApplicationIdentifier</key>
+				<string>com.apple.finder</string>
+			</dict>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en_US</string>
+	<key>CFBundleIdentifier</key>
+	<string>"#)
+    s.push(ident)
+    s.push(r#"</string>
+	<key>CFBundleName</key>
+	<string>"#)
+    s.push(title)
+    s.push(r#"</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+</dict>
+</plist>
+"#)
+    s
+}
+
+/// Automator "Run Shell Script" Quick Action: input as arguments (inputMethod 1),
+/// files/folders from Finder (com.apple.Automator.fileSystemObject).
+priv fn document_wflow(script: str) -> str {
+    let s = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AMApplicationBuild</key>
+	<string>523</string>
+	<key>AMApplicationVersion</key>
+	<string>2.10</string>
+	<key>AMDocumentVersion</key>
+	<string>2</string>
+	<key>actions</key>
+	<array>
+		<dict>
+			<key>action</key>
+			<dict>
+				<key>AMAccepts</key>
+				<dict>
+					<key>Container</key>
+					<string>List</string>
+					<key>Optional</key>
+					<true/>
+					<key>Types</key>
+					<array>
+						<string>com.apple.cocoa.string</string>
+					</array>
+				</dict>
+				<key>AMActionVersion</key>
+				<string>2.0.3</string>
+				<key>AMApplication</key>
+				<array>
+					<string>Automator</string>
+				</array>
+				<key>AMParameterProperties</key>
+				<dict>
+					<key>COMMAND_STRING</key><dict/>
+					<key>CheckedForUserDefaultShell</key><dict/>
+					<key>inputMethod</key><dict/>
+					<key>shell</key><dict/>
+					<key>source</key><dict/>
+				</dict>
+				<key>AMProvides</key>
+				<dict>
+					<key>Container</key>
+					<string>List</string>
+					<key>Types</key>
+					<array>
+						<string>com.apple.cocoa.string</string>
+					</array>
+				</dict>
+				<key>ActionBundlePath</key>
+				<string>/System/Library/Automator/Run Shell Script.action</string>
+				<key>ActionName</key>
+				<string>Run Shell Script</string>
+				<key>ActionParameters</key>
+				<dict>
+					<key>COMMAND_STRING</key>
+					<string>"#
+    s.push(script)
+    s.push(r#"</string>
+					<key>CheckedForUserDefaultShell</key>
+					<true/>
+					<key>inputMethod</key>
+					<integer>1</integer>
+					<key>shell</key>
+					<string>/bin/sh</string>
+					<key>source</key>
+					<string></string>
+				</dict>
+				<key>BundleIdentifier</key>
+				<string>com.apple.RunShellScript</string>
+				<key>CFBundleVersion</key>
+				<string>2.0.3</string>
+				<key>CanShowSelectedItemsWhenRun</key>
+				<false/>
+				<key>CanShowWhenRun</key>
+				<true/>
+				<key>Category</key>
+				<array>
+					<string>AMCategoryUtilities</string>
+				</array>
+				<key>Class Name</key>
+				<string>RunShellScriptAction</string>
+				<key>InputUUID</key>
+				<string>4B6D0D65-6C2A-4C0F-9F3B-5A9F0D3E6E01</string>
+				<key>Keywords</key>
+				<array>
+					<string>Shell</string>
+					<string>Script</string>
+					<string>Command</string>
+					<string>Run</string>
+					<string>Unix</string>
+				</array>
+				<key>OutputUUID</key>
+				<string>4B6D0D65-6C2A-4C0F-9F3B-5A9F0D3E6E02</string>
+				<key>UUID</key>
+				<string>4B6D0D65-6C2A-4C0F-9F3B-5A9F0D3E6E03</string>
+				<key>UnlocalizedApplications</key>
+				<array>
+					<string>Automator</string>
+				</array>
+				<key>arguments</key>
+				<dict>
+					<key>0</key><dict><key>default value</key><integer>0</integer><key>name</key><string>inputMethod</string><key>required</key><string>0</string><key>type</key><string>0</string><key>uuid</key><string>0</string></dict>
+					<key>1</key><dict><key>default value</key><string></string><key>name</key><string>source</string><key>required</key><string>0</string><key>type</key><string>0</string><key>uuid</key><string>1</string></dict>
+					<key>2</key><dict><key>default value</key><false/><key>name</key><string>CheckedForUserDefaultShell</string><key>required</key><string>0</string><key>type</key><string>0</string><key>uuid</key><string>2</string></dict>
+					<key>3</key><dict><key>default value</key><string></string><key>name</key><string>COMMAND_STRING</string><key>required</key><string>0</string><key>type</key><string>0</string><key>uuid</key><string>3</string></dict>
+					<key>4</key><dict><key>default value</key><string>/bin/sh</string><key>name</key><string>shell</string><key>required</key><string>0</string><key>type</key><string>0</string><key>uuid</key><string>4</string></dict>
+				</dict>
+				<key>isViewVisible</key>
+				<true/>
+			</dict>
+			<key>isViewVisible</key>
+			<true/>
+		</dict>
+	</array>
+	<key>connectors</key>
+	<dict/>
+	<key>workflowMetaData</key>
+	<dict>
+		<key>serviceApplicationBundleID</key>
+		<string>com.apple.finder</string>
+		<key>serviceApplicationPath</key>
+		<string>/System/Library/CoreServices/Finder.app</string>
+		<key>serviceInputTypeIdentifier</key>
+		<string>com.apple.Automator.fileSystemObject</string>
+		<key>serviceOutputTypeIdentifier</key>
+		<string>com.apple.Automator.nothing</string>
+		<key>serviceProcessesInput</key>
+		<integer>0</integer>
+		<key>workflowTypeIdentifier</key>
+		<string>com.apple.Automator.servicesMenu</string>
+	</dict>
+</dict>
+</plist>
+"#)
+    s
+}

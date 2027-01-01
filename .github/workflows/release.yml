@@ -64,6 +64,10 @@ jobs:
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp gui/bloodzip-gui "$app/Contents/MacOS/BloodZip"
           chmod +x "$app/Contents/MacOS/BloodZip"
+          # The CLI rides inside the bundle: the Finder Quick Actions call it.
+          # (Not "bloodzip": APFS is case-insensitive and would collide with BloodZip.)
+          cp cli/bloodzip "$app/Contents/MacOS/bloodzip-cli"
+          chmod +x "$app/Contents/MacOS/bloodzip-cli"
           cp gui/Info.plist "$app/Contents/Info.plist"
           printf 'APPL????' > "$app/Contents/PkgInfo"
           codesign --force --deep --sign - "$app"

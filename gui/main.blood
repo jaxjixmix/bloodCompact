@@ -15,6 +15,7 @@ pub enum Msg {
     ChooseArchive,
     ChooseDest,
     Extract,
+    InstallFinder,
     Noop,
 }
 
@@ -28,6 +29,8 @@ pub struct State {
     pub status: str,
     pub status_kind: u64,
     pub workers: u64,
+    pub cli_path: str,
+    pub finder_ok: bool,
 }
 
 pub fn new_state() -> State {
@@ -41,6 +44,8 @@ pub fn new_state() -> State {
         status: "",
         status_kind: 0u64,
         workers: 1u64,
+        cli_path: "",
+        finder_ok: false,
     }
 }
 
@@ -244,7 +249,10 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
                 v.text("brand", "BloodZip", text_style(mut v, 22.0, ui.FACE_BOLD, ink()))
                 v.text("sub", "ZIP · DEFLATE · parallel", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
             })
-            v.text("ver", "v0.2.0", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+            v.row("head-right", ui.Box { w: .Hug, align: .Center, gap: 10.0 }, { mut v =>
+                ghost_button(mut v, "finder", "Finder actions", Msg.InstallFinder)
+                v.text("ver", "v0.2.0", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+            })
         })
 
         v.rect("rule1", ui.Box { w: .Fill, h: .Fixed { pt: 1.0 }, pad: ui.Insets.xy(0.0, 0.0), style: v.style(ui.Style { bg: .Some(rule_soft()) }) })
@@ -428,7 +436,7 @@ priv fn save_picker(opts: ui.desktop.SaveFileOptions) -> Result<Option<str>, str
     .Ok(picked)
 }
 
-pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, ui.desktop.Host, std.tasks.Tasks } {
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, ui.desktop.Host, std.tasks.Tasks } {
     match msg {
         .Tab(t) => {
             s.tab = t
@@ -585,15 +593,80 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                 }
             }
         }
+        .InstallFinder => {
+            if s.cli_path.len() == 0u64 {
+                s.status = "Finder actions need the bundled CLI (BloodZip.app from the release)"
+                s.status_kind = 2u64
+            } else {
+                let cli = s.cli_path.clone()
+                match bloodzip.install_finder_actions(cli) {
+                    .Ok(r) => {
+                        s.finder_ok = true
+                        s.status = "Finder actions installed in ${r.dir} — right-click files → Quick Actions"
+                        s.status_kind = 1u64
+                    }
+                    .Err(e) => {
+                        s.status = "Finder actions failed: $e"
+                        s.status_kind = 2u64
+                    }
+                }
+            }
+        }
         .Noop => (),
     }
     move cmds
+}
+
+/// Absolute path of the BloodZip CLI bundled next to this executable
+/// (BloodZip.app/Contents/MacOS/bloodzip-cli), or "" when there is none.
+priv fn sibling_cli() -> str needs { std.sys.Env, std.sys.Fs } {
+    let raw = std.os.argv0_bytes()
+    if raw is .Some(bytes) {
+        let p: str = try { bytes.to_str()? } catch { std.Malformed { .. } => return "" }
+        let abs = if p.starts_with("/") {
+            std.path.normalize(p)
+        } else {
+            let pwd = std.sys.Env.var("PWD") ?? ""
+            if pwd.len() == 0u64 { p } else { std.path.normalize(std.path.join(pwd, p)) }
+        }
+        let dir = std.path.parent(abs) ?? "."
+        if dir.len() == 0u64 {
+            return ""
+        }
+        let cli = std.path.join(dir, "bloodzip-cli")
+        let ok: bool = try { std.sys.Fs.exists(cli)? } catch {
+            std.sys.IoError { .. } => false
+        }
+        if ok {
+            return cli
+        }
+    }
+    ""
+}
+
+/// Install the Finder Quick Actions on launch ("right upon installation").
+priv fn prepare_finder(mut s: State) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let cli = sibling_cli()
+    if cli.len() == 0u64 {
+        return
+    }
+    s.cli_path = cli
+    match bloodzip.install_finder_actions(s.cli_path) {
+        .Ok(_) => {
+            s.finder_ok = true
+            if s.status.len() == 0u64 {
+                s.status = "Finder actions ready — right-click files in Finder → Quick Actions"
+            }
+        }
+        .Err(_) => {}
+    }
 }
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host, std.tasks.PoolTasks } {
         let s = new_state()
         s.workers = std.tasks.Tasks.width()
+        prepare_finder(mut s)
         ui.run("BloodZip", 860.0, 660.0, move s, draw, on)
     }
 }

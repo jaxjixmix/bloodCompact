@@ -26,6 +26,7 @@ native macOS app (Blood `ui` + `ui.desktop`, dark oxblood theme).
 | CLI: `zip` (parallel by default, `-s` single), `unzip`, `list`, `test`, `bench` | done |
 | Path-traversal-safe extraction | done |
 | Native macOS GUI: Create / Extract tabs, system file pickers, parallel compress, safe extract | done |
+| Finder Quick Actions: right-click → *Compress with BloodZip* / *Extract with BloodZip*, installed on first launch | done |
 | ZIP64 (>4 GiB / >65,535 entries), encryption, repair | not yet |
 | zstd / LZMA2 formats, parallel decode, streaming I/O | not yet |
 | Finder services, scheduler, Windows / Linux GUI | planned |
@@ -70,6 +71,26 @@ The app has **Create archive** (add files/folders via the system picker,
 choose the `.zip`, level 1/6/9, compress on 8 workers) and **Extract** (pick a
 `.zip`, pick a folder, CRC-checked safe extraction) tabs. See
 [docs/gui-extract.png](docs/gui-extract.png) for the Extract tab.
+
+### Finder Quick Actions
+
+`BloodZip.app` bundles the CLI (`Contents/MacOS/bloodzip-cli`) and on launch
+installs two Finder Quick Actions into `~/Library/Services`:
+
+- **Compress with BloodZip** — right-click selected files/folders → Quick
+  Actions. One item becomes `<name>.zip`, several become `Archive.zip`, next to
+  the first item; Finder reveals it (parallel level 6).
+- **Extract with BloodZip** — each selected `.zip` extracts into a folder named
+  after the archive, next to it.
+
+The header's **Finder actions** button re-installs them (with the app's current
+location, if you moved it). From the CLI:
+
+```sh
+./bloodzip finder install    # install / refresh both Quick Actions
+./bloodzip finder status     # installed?
+./bloodzip finder remove     # remove them
+```
 
 Archives written by BloodZip pass system `unzip -t`; archives written by system
 `zip` are listed, tested and extracted by BloodZip. Parallel streams are
