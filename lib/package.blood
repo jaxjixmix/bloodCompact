@@ -1,0 +1,5 @@
+Package {
+    name: "bloodzip"
+    version: "0.1.0"
+    entry: "bloodzip.main"
+}

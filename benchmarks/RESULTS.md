@@ -3,9 +3,9 @@
 > **Status:** Measured on real hardware (Jan 2026). Replaces the earlier
 > aspirational numbers ("220 MB/s", "56.5% ratio") that were never run.
 >
-> **No BloodZip binary exists yet** — every row measures an existing tool or library.
-> "BloodZip target" rows are libdeflate (the engine BloodZip's DEFLATE will bind to),
-> measured directly. There is no BloodZip row because there is nothing to measure.
+> BloodZip 0.1.0 (`lib/`) is now a real ZIP library and CLI written in Blood:
+> its rows come from `bloodzip bench`. Rows tagged "BloodZip target" are
+> libdeflate, the engine a future BloodZip DEFLATE backend could bind to.
 
 ## Environment
 
@@ -62,6 +62,37 @@ Reproduce: `python3 benchmarks/bench.py` (script is in this repo).
 | random.dat | zstd -3 | 0.02 | **620.1** | 100.0 |
 | random.dat | pigz -6 -p8 | 0.04 | 228.7 | 100.0 |
 | random.dat | 7zz zip -mx6 | 0.21 | 46.9 | 100.0 |
+
+## BloodZip library (this repo, pure Blood)
+
+`lib/` is a working ZIP implementation in Blood 0.0.30: writer and reader,
+IEEE CRC-32, stored + DEFLATE members via `std.compress.deflate`, and a CLI
+(`zip`, `unzip`, `list`, `test`, `bench`). Release build, single-threaded,
+measured with `bloodzip bench -l N` on the same corpora:
+
+| Engine | Level | Text MB/s | Binary MB/s | Text ratio | Binary ratio | Verify text / bin MB/s |
+|---|---:|---:|---:|---:|---:|---:|
+| BloodZip 0.1.0 | 1 | 218 | 204 | 23.9% | 39.0% | 329 / 291 |
+| BloodZip 0.1.0 | 6 | 125 | 125 | 20.4% | 34.8% | 310 / 300 |
+| BloodZip 0.1.0 | 9 | 78 | 72 | 19.7% | 34.1% | 326 / 309 |
+
+Random 10 MB (incompressible): stored as-is, 370 MB/s compress, 100% ratio.
+"Verify" is our decompression path: inflate + CRC-32 check.
+
+At level 6 on the same corpora (text / binary):
+
+| Engine | Compress MB/s | Ratio |
+|---|---:|---:|
+| **BloodZip 0.1.0** | **125 / 125** | 20.4% / 34.8% |
+| Info-ZIP zip -6 (zlib) | 49 / 32 | 20.6% / 35.4% |
+| libdeflate -6 | 139 / 121 | 20.6% / 34.9% |
+| 7-Zip 26.07 zip -mx6 | 12 / 15 | 19.8% / 34.3% |
+| zstd -3 | 460 / 475 | 20.4% / 32.9% |
+
+Read: BloodZip 0.1.0 is ~2.5×–3.9× faster than Info-ZIP's zlib at the same
+ratio, roughly level with libdeflate single-core (0.9× text, 1.03× binary),
+and ~8–10× faster than 7-Zip's ZIP. zstd is still ~3.7× faster and is the
+obvious next format; block-parallel DEFLATE is the next lever.
 
 ## Decompression
 
@@ -124,10 +155,10 @@ Reproduce: `python3 benchmarks/bench.py` (script is in this repo).
 
 ## Implementation notes for BloodZip
 
-- Bind `libdeflate` (MIT) for DEFLATE instead of a zlib wrapper.
-- Bind `liblzma` (public domain) for LZMA2/xz parity with 7-Zip.
-- Bind `libzstd` (BSD) for the modern format.
-- Split input into independent 1–4 MB blocks and compress blocks on a worker
-  pool (mirrors pigz) to scale across cores on all three platforms.
-- Keep streaming I/O (zip's 1.7 MB RSS) so memory stays well under the
-  earlier 240 MB claim for typical files.
+- Done in `lib/`: ZIP writer/reader, CRC-32, raw DEFLATE via Blood's
+  `std.compress.deflate`, stored fallback for incompressible data, CLI.
+- Next lever: block-parallel DEFLATE (1–4 MB independent blocks on a worker
+  pool, pigz-style) to scale across cores; then `libdeflate` binding if the
+  library's deflate path needs the last ~10%; `libzstd` for a modern format.
+- Keep streaming I/O in mind (zip's 1.7 MB RSS) so memory stays low on large
+  inputs; the current `create`/`extract_all` API is whole-buffer.

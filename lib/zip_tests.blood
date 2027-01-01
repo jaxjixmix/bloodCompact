@@ -1,0 +1,196 @@
+namespace bloodzip
+
+priv fn list_err(zip: [u8]) -> Option<ZipError> {
+    let caught: Option<ZipError> = .None
+    let _ = try {
+        let _ = list(zip)?
+        0u64
+    } catch {
+        e => {
+            caught = .Some(e)
+            0u64
+        }
+    }
+    caught
+}
+
+priv fn extract_err(zip: [u8], name: str) -> Option<ZipError> {
+    let caught: Option<ZipError> = .None
+    let _ = try {
+        let _ = extract(zip, name)?
+        0u64
+    } catch {
+        e => {
+            caught = .Some(e)
+            0u64
+        }
+    }
+    caught
+}
+
+priv fn verify_err(zip: [u8]) -> Option<ZipError> {
+    let caught: Option<ZipError> = .None
+    let _ = try {
+        let _ = verify(zip)?
+        0u64
+    } catch {
+        e => {
+            caught = .Some(e)
+            0u64
+        }
+    }
+    caught
+}
+
+priv fn b(s: str) -> Vec<u8> {
+    std.bytes.of_str(s)
+}
+
+priv fn noise(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(n)
+    let state: u64 = 0x12345678u64
+    for _ in 0..n {
+        state = (state * 1103515245u64 + 12345u64) & 0xFFFFFFFFu64
+        out.push_byte(((state >> 16) & 0xFFu64).to_u8())
+    }
+    out
+}
+
+test "crc32 known vectors" {
+    assert crc32(b("123456789")) == 0xCBF43926
+    assert crc32(b("")) == 0
+    assert crc32(b("The quick brown fox jumps over the lazy dog")) == 0x414FA339
+    let split = b("1234")
+    assert crc32_update(crc32(split), b("56789")) == 0xCBF43926
+}
+
+test "round trip, deflate and stored" {
+    let text = b("hello hello hello hello hello hello hello hello hello hello hello hello")
+    let random = noise(512)
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "hello.txt", data: text.clone() })
+    entries.push(Entry { name: "empty.txt", data: Vec.new<u8>() })
+    entries.push(Entry { name: "random.bin", data: random.clone() })
+
+    let zip = create(entries, 6)?
+
+    // Local header starts with PK\x03\x04 and EOCD with PK\x05\x06.
+    assert zip.len() > 22
+    assert zip[0] == 0x50u8 && zip[1] == 0x4Bu8 && zip[2] == 0x03u8 && zip[3] == 0x04u8
+    let eocd = zip.len() - 22
+    assert zip[eocd] == 0x50u8 && zip[eocd + 1] == 0x4Bu8
+
+    // Metadata: hello shrinks (deflate), empty and noise do not.
+    let infos = list(zip)?
+    assert infos.len() == 3
+    for info in move infos {
+        match info.name {
+            "hello.txt" => {
+                assert info.method == Method.Deflated
+                assert info.size == text.len()
+                assert info.crc32 == crc32(text)
+                assert info.compressed_size < info.size
+            },
+            "empty.txt" => {
+                assert info.method == Method.Stored
+                assert info.size == 0
+            },
+            "random.bin" => {
+                assert info.method == Method.Stored
+                assert info.size == 512
+                assert info.compressed_size == 512
+            },
+            _ => fail ZipError.Corrupt,
+        }
+    }
+
+    // Extract single entries and everything; CRCs are verified inside.
+    assert extract(zip, "hello.txt")? == text
+    assert extract(zip, "empty.txt")? == Vec.new<u8>()
+    assert extract(zip, "random.bin")? == random
+    let all = extract_all(zip)?
+    assert all.len() == 3
+    assert all[0].name == "hello.txt"
+    assert all[0].data == text
+    assert all[2].data == random
+    assert verify(zip)? == 3
+}
+
+test "level 0 stores everything" {
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "a.txt", data: b("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") })
+    let zip = create(entries, 0)?
+    for info in move (list(zip)?) {
+        assert info.method == Method.Stored
+        assert info.compressed_size == info.size
+        assert info.header_offset == 0
+    }
+    assert extract(zip, "a.txt")? == b("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+}
+
+test "levels 1 and 9 both round trip" {
+    let data = b("the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog.")
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "fox.txt", data: data.clone() })
+    let z1 = create(entries, 1)?
+    assert extract(z1, "fox.txt")? == data
+    entries.push(Entry { name: "fox9.txt", data: data.clone() })
+    let z9 = create(entries, 9)?
+    assert extract(z9, "fox9.txt")? == data
+}
+
+test "missing entry is NotFound" {
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "a.txt", data: b("a") })
+    let zip = create(entries, 6)?
+    assert extract_err(zip, "nope.txt") == .Some(ZipError.NotFound)
+}
+
+test "corrupted payload is caught by CRC" {
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "a.txt", data: b("abcdef") })
+    let zip = create(entries, 0)?
+    // Stored payload begins after 30-byte local header + 5-byte name.
+    let bad: Vec<u8> = Vec.with_capacity<u8>(zip.len())
+    for i in 0..zip.len() {
+        bad.push_byte(if i == 36u64 { zip[i] ^ 0x01u8 } else { zip[i] })
+    }
+    assert extract_err(bad, "a.txt") == .Some(ZipError.CrcMismatch)
+    assert verify_err(bad) == .Some(ZipError.CrcMismatch)
+}
+
+test "garbage and truncated data are rejected" {
+    assert list_err(b("this is not a zip archive at all")) == .Some(ZipError.NotZip)
+
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "a.txt", data: b("hello") })
+    let zip = create(entries, 6)?
+    let cut = zip.slice(0, zip.len() - 8)
+    assert list_err(cut) == .Some(ZipError.NotZip)
+}
+
+test "names are UTF-8 and extracted in order" {
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    entries.push(Entry { name: "dir/one.txt", data: b("1") })
+    entries.push(Entry { name: "dir/two.txt", data: b("2") })
+    let zip = create(entries, 6)?
+    let all = extract_all(zip)?
+    assert all.len() == 2
+    assert all[1].name == "dir/two.txt"
+    assert all[1].data == b("2")
+}
+
+test "archive path helpers" {
+    assert base_name("/a/b/c.txt") == "c.txt"
+    assert base_name("dir/") == "dir"
+    assert base_name("plain") == "plain"
+    assert safe_name("a/b.txt")
+    assert safe_name("dir/")
+    assert !safe_name("../evil")
+    assert !safe_name("/abs")
+    assert !safe_name("a/../b")
+    assert !safe_name("a//b")
+    assert !safe_name("a\\b")
+    assert !safe_name("C:evil")
+    assert !safe_name("")
+}

@@ -1,0 +1,343 @@
+/// BloodZip — a ZIP archive reader/writer written in Blood.
+///
+/// Follows the PKWARE APPNOTE layout: local file headers, a central
+/// directory and an end-of-central-directory record. Members are stored
+/// (method 0) or DEFLATE-compressed (method 8) through std.compress.deflate.
+/// The checksum is the IEEE CRC-32 ZIP specifies (lib/crc32.blood).
+///
+/// Limits (shortcut: no ZIP64 and no archive-bomb cap, add both when
+/// archives can exceed 4 GiB / come from untrusted sources): sizes and
+/// offsets fit in u32, at most 65,535 entries, file names are UTF-8.
+namespace bloodzip
+
+@derive(Copy, Eq, Show)
+pub enum ZipError {
+    NotZip,
+    Unsupported,
+    Corrupt,
+    CrcMismatch,
+    NotFound,
+    TooLarge,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Method {
+    Stored,
+    Deflated,
+}
+
+/// One file to put into a new archive.
+pub struct Entry {
+    pub name: str
+    pub data: Vec<u8>
+}
+
+/// Metadata for one member of an existing archive.
+@derive(Eq, Show)
+pub struct EntryInfo {
+    pub name: str
+    pub method: Method
+    pub crc32: u32
+    pub size: u64
+    pub compressed_size: u64
+    pub header_offset: u64
+    pub dos_time: u16
+    pub dos_date: u16
+}
+
+const SIG_LOCAL: u32 = 0x04034B50
+const SIG_CENTRAL: u32 = 0x02014B50
+const SIG_EOCD: u32 = 0x06054B50
+const VERSION_NEEDED: u16 = 20
+/// Unix, ZIP spec 3.0 — pairs with EXT_ATTR_FILE so unzip shows -rw-r--r--.
+const VERSION_MADE_BY: u16 = 0x031E
+const FLAG_UTF8: u16 = 0x0800
+const DOS_TIME_DEFAULT: u16 = 0
+const DOS_DATE_DEFAULT: u16 = 0x5C21
+const EXT_ATTR_FILE: u32 = 0x81A40000
+const MAX_U32: u64 = 0xFFFFFFFF
+const MAX_ENTRIES: u64 = 65535
+
+pub fn Method.code(m: Method) -> u16 {
+    match m {
+        Method.Stored => 0,
+        Method.Deflated => 8,
+    }
+}
+
+pub fn Method.name(m: Method) -> str {
+    match m {
+        Method.Stored => "stored",
+        Method.Deflated => "deflate",
+    }
+}
+
+/// Build a ZIP archive in memory.
+///
+/// `level` is 0..=9: 0 stores every member, 1..=9 compresses with DEFLATE at
+/// that level. Members that do not shrink (already-compressed or random data)
+/// are stored instead, per entry, so compression never inflates them.
+pub fn create(entries: Vec<Entry>, level: u8) -> Vec<u8> fails { ZipError } {
+    if entries.len() > MAX_ENTRIES {
+        fail .TooLarge
+    }
+    let lvl = if level > 9u8 { 9u8 } else { level }
+    let count = entries.len().to_u16()
+    let out: Vec<u8> = Vec.with_capacity<u8>(1024)
+    let central: Vec<u8> = Vec.with_capacity<u8>(entries.len() * 64u64)
+
+    for e in entries {
+        let name_bytes = std.bytes.of_str(e.name)
+        if name_bytes.len() == 0 {
+            fail .Unsupported
+        }
+        if name_bytes.len() > 65535 {
+            fail .TooLarge
+        }
+        if out.len() > MAX_U32 {
+            fail .TooLarge
+        }
+        let offset = out.len()
+        let uncomp_len = e.data.len()
+        if uncomp_len > MAX_U32 {
+            fail .TooLarge
+        }
+        let crc = crc32(e.data)
+
+        let compressed: Vec<u8> =
+            if lvl == 0u8 { Vec.new<u8>() } else { std.compress.deflate.deflate_level(e.data, lvl) }
+        let use_deflate = lvl > 0u8 && compressed.len() < uncomp_len
+        let method = if use_deflate { Method.Deflated } else { Method.Stored }
+        let payload_len = if use_deflate { compressed.len() } else { uncomp_len }
+
+        // Local file header (30 bytes) + name + payload.
+        out.push_u32_le(SIG_LOCAL)
+        out.push_u16_le(VERSION_NEEDED)
+        out.push_u16_le(FLAG_UTF8)
+        out.push_u16_le(method.code())
+        out.push_u16_le(DOS_TIME_DEFAULT)
+        out.push_u16_le(DOS_DATE_DEFAULT)
+        out.push_u32_le(crc)
+        out.push_u32_le(payload_len.to_u32())
+        out.push_u32_le(uncomp_len.to_u32())
+        out.push_u16_le(name_bytes.len().to_u16())
+        out.push_u16_le(0)
+        out.push_bytes(name_bytes)
+        if use_deflate {
+            out.push_bytes(compressed)
+        } else {
+            out.push_bytes(e.data)
+        }
+
+        // Matching central directory record (46 bytes) + name.
+        central.push_u32_le(SIG_CENTRAL)
+        central.push_u16_le(VERSION_MADE_BY)
+        central.push_u16_le(VERSION_NEEDED)
+        central.push_u16_le(FLAG_UTF8)
+        central.push_u16_le(method.code())
+        central.push_u16_le(DOS_TIME_DEFAULT)
+        central.push_u16_le(DOS_DATE_DEFAULT)
+        central.push_u32_le(crc)
+        central.push_u32_le(payload_len.to_u32())
+        central.push_u32_le(uncomp_len.to_u32())
+        central.push_u16_le(name_bytes.len().to_u16())
+        central.push_u16_le(0)
+        central.push_u16_le(0)
+        central.push_u16_le(0)
+        central.push_u16_le(0)
+        central.push_u32_le(EXT_ATTR_FILE)
+        central.push_u32_le(offset.to_u32())
+        central.push_bytes(name_bytes)
+    }
+
+    let cd_offset = out.len()
+    let cd_size = central.len()
+    if cd_offset > MAX_U32 || cd_size > MAX_U32 {
+        fail .TooLarge
+    }
+    out.push_bytes(central)
+
+    // End of central directory record (22 bytes).
+    out.push_u32_le(SIG_EOCD)
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+    out.push_u16_le(count)
+    out.push_u16_le(count)
+    out.push_u32_le(cd_size.to_u32())
+    out.push_u32_le(cd_offset.to_u32())
+    out.push_u16_le(0)
+    out
+}
+
+/// Parse the central directory and return one EntryInfo per member.
+pub fn list(data: [u8]) -> Vec<EntryInfo> fails { ZipError } {
+    let eocd = find_eocd(data)?
+    let count = read_u16(data, eocd + 10)?
+    let cd_size = read_u32(data, eocd + 12)?
+    let cd_offset = read_u32(data, eocd + 16)?
+    let at = cd_offset.to_u64()
+    let cd_end = at + cd_size.to_u64()
+    if cd_end > data.len() {
+        fail .Corrupt
+    }
+
+    let infos: Vec<EntryInfo> = Vec.with_capacity<EntryInfo>(count.to_u64())
+    for _ in 0..count.to_u64() {
+        if at + 46 > data.len() {
+            fail .Corrupt
+        }
+        if read_u32(data, at)? != SIG_CENTRAL {
+            fail .Corrupt
+        }
+        let method_code = read_u16(data, at + 10)?
+        let method = match method_code {
+            0 => Method.Stored,
+            8 => Method.Deflated,
+            _ => fail .Unsupported,
+        }
+        let dos_time = read_u16(data, at + 12)?
+        let dos_date = read_u16(data, at + 14)?
+        let crc = read_u32(data, at + 16)?
+        let compressed_size = read_u32(data, at + 20)?.to_u64()
+        let size = read_u32(data, at + 24)?.to_u64()
+        let name_len = read_u16(data, at + 28)?.to_u64()
+        let extra_len = read_u16(data, at + 30)?.to_u64()
+        let comment_len = read_u16(data, at + 32)?.to_u64()
+        let header_offset = read_u32(data, at + 42)?.to_u64()
+
+        if header_offset + 30 > data.len() {
+            fail .Corrupt
+        }
+        let name_at = at + 46
+        if name_at + name_len > data.len() {
+            fail .Corrupt
+        }
+        let name = try { std.text.from_utf8_slice(data[name_at..(name_at + name_len)])? } catch { _ => fail .Corrupt }
+        infos.push(EntryInfo {
+            name: name,
+            method: method,
+            crc32: crc,
+            size: size,
+            compressed_size: compressed_size,
+            header_offset: header_offset,
+            dos_time: dos_time,
+            dos_date: dos_date,
+        })
+        at = name_at + name_len + extra_len + comment_len
+    }
+    infos
+}
+
+/// Extract one member by exact archive name; CRC is verified.
+pub fn extract(data: [u8], name: str) -> Vec<u8> fails { ZipError } {
+    let infos = list(data)?
+    for info in move infos {
+        if info.name == name {
+            return extract_at(data, info.header_offset, info.compressed_size, info.size, info.crc32, info.method)?
+        }
+    }
+    fail .NotFound
+}
+
+/// Extract every member, in central-directory order; every CRC is verified.
+pub fn extract_all(data: [u8]) -> Vec<Entry> fails { ZipError } {
+    let infos = list(data)?
+    let out: Vec<Entry> = Vec.with_capacity<Entry>(infos.len())
+    for info in move infos {
+        let header_offset = info.header_offset
+        let compressed_size = info.compressed_size
+        let size = info.size
+        let crc = info.crc32
+        let method = info.method
+        let name = info.name
+        let bytes = extract_at(data, header_offset, compressed_size, size, crc, method)?
+        out.push(Entry { name: name, data: bytes })
+    }
+    out
+}
+
+/// Decompress and checksum every member. Returns the number of entries verified.
+pub fn verify(data: [u8]) -> u64 fails { ZipError } {
+    let infos = list(data)?
+    let count = infos.len()
+    for info in move infos {
+        let _verified = extract_at(data, info.header_offset, info.compressed_size, info.size, info.crc32, info.method)?
+    }
+    count
+}
+
+priv fn extract_at(
+    data: [u8],
+    header_offset: u64,
+    compressed_size: u64,
+    size: u64,
+    crc: u32,
+    method: Method,
+) -> Vec<u8> fails { ZipError } {
+    let name_len = read_u16(data, header_offset + 26)?.to_u64()
+    let extra_len = read_u16(data, header_offset + 28)?.to_u64()
+    let start = header_offset + 30 + name_len + extra_len
+    let end = start + compressed_size
+    if end > data.len() {
+        fail .Corrupt
+    }
+    let payload = data[start..end]
+    let out = match method {
+        Method.Stored => {
+            if compressed_size != size {
+                fail .Corrupt
+            }
+            payload.to_vec()
+        }
+        Method.Deflated => {
+            let inflated = try { std.compress.deflate.inflate_raw(payload, size + 1)? } catch { _ => fail .Corrupt }
+            if inflated.len() != size {
+                fail .Corrupt
+            }
+            inflated
+        }
+    }
+    if crc32(out) != crc {
+        fail .CrcMismatch
+    }
+    out
+}
+
+/// Locate the end-of-central-directory record, scanning back over any comment.
+priv fn find_eocd(data: [u8]) -> u64 fails { ZipError } {
+    if data.len() < 22 {
+        fail .NotZip
+    }
+    let i = data.len() - 22
+    loop {
+        let sig = read_u32(data, i) ?? 0
+        if sig == SIG_EOCD {
+            let comment_len = read_u16(data, i + 20) ?? 0
+            if i + 22 + comment_len.to_u64() == data.len() {
+                return i
+            }
+        }
+        if i == 0 {
+            break
+        }
+        i = i - 1
+    }
+    fail .NotZip
+}
+
+priv fn read_u16(data: [u8], at: u64) -> u16 fails { ZipError } {
+    if at + 2 > data.len() {
+        fail .Corrupt
+    }
+    data[at].to_u16() | (data[at + 1].to_u16() << 8)
+}
+
+priv fn read_u32(data: [u8], at: u64) -> u32 fails { ZipError } {
+    if at + 4 > data.len() {
+        fail .Corrupt
+    }
+    data[at].to_u32()
+        | (data[at + 1].to_u32() << 8)
+        | (data[at + 2].to_u32() << 16)
+        | (data[at + 3].to_u32() << 24)
+}

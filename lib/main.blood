@@ -1,0 +1,315 @@
+/// BloodZip command line — create, extract, list and verify ZIP archives.
+namespace bloodzip
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 1 {
+            usage()
+            return 2
+        }
+        let cmd = args[0]
+        if cmd == "zip" {
+            return cmd_zip(args)
+        }
+        if cmd == "unzip" {
+            return cmd_unzip(args)
+        }
+        if cmd == "list" {
+            return cmd_list(args)
+        }
+        if cmd == "test" {
+            return cmd_test(args)
+        }
+        if cmd == "bench" {
+            return cmd_bench(args)
+        }
+        if cmd == "help" || cmd == "--help" || cmd == "-h" {
+            usage()
+            return 0
+        }
+        if cmd == "version" || cmd == "--version" {
+            say("bloodzip 0.1.0\n")
+            return 0
+        }
+        usage()
+        2
+    }
+}
+
+priv fn cmd_zip(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    let level: u8 = 6
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i]
+        if a == "-l" || a == "--level" {
+            if i + 1 >= args.len() {
+                std.sys.Stdio.eprintln("bloodzip zip: $a needs a level 0-9")
+                return 2
+            }
+            let raw = args[i + 1]
+            let parsed = try { std.num.parse_u64(raw)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: not a level: $raw"); return 2 } }
+            if parsed > 9u64 {
+                std.sys.Stdio.eprintln("bloodzip zip: level must be 0-9, got $raw")
+                return 2
+            }
+            level = parsed.to_u8()
+            i = i + 2
+        } else if a.starts_with("-") && a.len() > 1 {
+            std.sys.Stdio.eprintln("bloodzip zip: unknown option: $a")
+            return 2
+        } else {
+            break
+        }
+    }
+    if i + 1 >= args.len() {
+        std.sys.Stdio.eprintln("usage: bloodzip zip [-l LEVEL] ARCHIVE FILE...")
+        return 2
+    }
+    let archive = args[i]
+    let entries: Vec<Entry> = Vec.new<Entry>()
+    let j = i + 1
+    while j < args.len() {
+        let path = args[j]
+        let st = try { std.sys.Fs.stat(path)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: cannot read $path"); return 1 } }
+        if st.kind is std.sys.FileKind.Dir {
+            let base = base_name(path)
+            let collected = try { collect_dir(path, base)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: cannot read directory $path"); return 1 } }
+            for e in move collected {
+                entries.push(e)
+            }
+        } else if st.kind is std.sys.FileKind.File {
+            let data = try { std.sys.Fs.read(path)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: cannot read $path"); return 1 } }
+            entries.push(Entry { name: base_name(path), data: data })
+        } else {
+            std.sys.Stdio.eprintln("bloodzip zip: skipping non-regular file $path")
+        }
+        j = j + 1
+    }
+    if entries.len() == 0u64 {
+        std.sys.Stdio.eprintln("bloodzip zip: nothing to archive")
+        return 1
+    }
+    let zip = try { create(entries, level)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: archive too large for ZIP (4 GiB / 65535 entries)"); return 1 } }
+    try { std.sys.Fs.write(archive, zip)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: cannot write $archive"); return 1 } }
+    say("wrote $archive\n")
+    0
+}
+
+priv fn cmd_unzip(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    if args.len() < 2 {
+        std.sys.Stdio.eprintln("usage: bloodzip unzip ARCHIVE [DIR]")
+        return 2
+    }
+    let archive = args[1]
+    let dest = if args.len() > 2 { args[2].clone() } else { "." }
+    let data = try { std.sys.Fs.read(archive)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip unzip: cannot read $archive"); return 1 } }
+    let entries = try { extract_all(data)? } catch { e => { std.sys.Stdio.eprintln("bloodzip unzip: bad archive: $e"); return 1 } }
+    let written: u64 = 0
+    for e in entries {
+        if !safe_name(e.name) {
+            std.sys.Stdio.eprintln("bloodzip unzip: skipping unsafe path ${e.name}")
+            continue
+        }
+        if e.name.ends_with("/") {
+            // Directory entry: create it and move on.
+            let dir_target = std.path.join(dest, e.name)
+            try { std.sys.Fs.make_dir_all(dir_target)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip unzip: cannot create directory $dir_target"); return 1 } }
+            continue
+        }
+        let target = std.path.join(dest, e.name)
+        let parent = std.path.parent(target) ?? "."
+        if parent.len() > 0 {
+            try { std.sys.Fs.make_dir_all(parent)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip unzip: cannot create directory $parent"); return 1 } }
+        }
+        try { std.sys.Fs.write(target, e.data)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip unzip: cannot write $target"); return 1 } }
+        written = written + 1
+    }
+    say("extracted $written files to $dest\n")
+    0
+}
+
+priv fn cmd_list(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    if args.len() < 2 {
+        std.sys.Stdio.eprintln("usage: bloodzip list ARCHIVE")
+        return 2
+    }
+    let archive = args[1]
+    let data = try { std.sys.Fs.read(archive)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip list: cannot read $archive"); return 1 } }
+    let infos = try { list(data)? } catch { e => { std.sys.Stdio.eprintln("bloodzip list: bad archive: $e"); return 1 } }
+    say("   size   packed  ratio  method   name\n")
+    for info in move infos {
+        let ratio = if info.size > 0u64 { (info.compressed_size * 100u64) / info.size } else { 0u64 }
+        say("${pad_u64(info.size, 7)} ${pad_u64(info.compressed_size, 8)} ${pad_u64(ratio, 5)}%  ${pad_right(info.method.name(), 7)}  ${info.name}\n")
+    }
+    0
+}
+
+priv fn cmd_test(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    if args.len() < 2 {
+        std.sys.Stdio.eprintln("usage: bloodzip test ARCHIVE")
+        return 2
+    }
+    let archive = args[1]
+    let data = try { std.sys.Fs.read(archive)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip test: cannot read $archive"); return 1 } }
+    let count = try { verify(data)? } catch { e => { std.sys.Stdio.eprintln("bloodzip test: $archive: $e"); return 1 } }
+    say("ok: $count entries verified in $archive\n")
+    0
+}
+
+/// Time archive creation and verification for each input file.
+priv fn cmd_bench(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    let level: u8 = 6
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i]
+        if a == "-l" || a == "--level" {
+            if i + 1 >= args.len() {
+                std.sys.Stdio.eprintln("bloodzip bench: $a needs a level 0-9")
+                return 2
+            }
+            let raw = args[i + 1]
+            let parsed = try { std.num.parse_u64(raw)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip bench: not a level: $raw"); return 2 } }
+            if parsed > 9u64 {
+                std.sys.Stdio.eprintln("bloodzip bench: level must be 0-9, got $raw")
+                return 2
+            }
+            level = parsed.to_u8()
+            i = i + 2
+        } else if a.starts_with("-") && a.len() > 1 {
+            std.sys.Stdio.eprintln("bloodzip bench: unknown option: $a")
+            return 2
+        } else {
+            break
+        }
+    }
+    if i >= args.len() {
+        std.sys.Stdio.eprintln("usage: bloodzip bench [-l LEVEL] FILE...")
+        return 2
+    }
+    say("bloodzip bench · level $level · zip created and verified in memory\n")
+    while i < args.len() {
+        let path = args[i]
+        let data = try { std.sys.Fs.read(path)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip bench: cannot read $path"); return 1 } }
+        let size = data.len()
+        let base = base_name(path)
+        let entries: Vec<Entry> = Vec.new<Entry>()
+        entries.push(Entry { name: base.clone(), data: data })
+        let timer = std.time.Timer.start()
+        let zip = try { create(entries, level)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip bench: archive too large"); return 1 } }
+        let create_ms = timer.elapsed_ms()
+        let vtimer = std.time.Timer.start()
+        let _count = try { verify(zip)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip bench: verify failed"); return 1 } }
+        let verify_ms = vtimer.elapsed_ms()
+        let packed = zip.len()
+        let ratio = if size > 0u64 { (packed * 100u64) / size } else { 0u64 }
+        let cms = if create_ms == 0u64 { 1u64 } else { create_ms }
+        let vms = if verify_ms == 0u64 { 1u64 } else { verify_ms }
+        let cspeed = (size * 1000u64) / (cms * 1048576u64)
+        let vspeed = (size * 1000u64) / (vms * 1048576u64)
+        say("  $base: $size bytes → $packed packed (${ratio}%) · ${cspeed} MB/s compress · ${vspeed} MB/s verify\n")
+        i = i + 1
+    }
+    0
+}
+
+priv fn collect_dir(path: str, prefix: str) -> Vec<Entry> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<Entry> = Vec.new<Entry>()
+    let entries = std.sys.Fs.list(path)?
+    for e in entries {
+        let child_path = std.path.join(path, e.name)
+        let child_name = prefix.clone()
+        child_name.push("/")
+        child_name.push(e.name)
+        if e.kind is std.sys.FileKind.Dir {
+            let sub = collect_dir(child_path, child_name)?
+            for s in move sub {
+                out.push(s)
+            }
+        } else if e.kind is std.sys.FileKind.File {
+            let data = std.sys.Fs.read(child_path)?
+            out.push(Entry { name: child_name, data: data })
+        }
+        // symlinks and special files are skipped on purpose
+    }
+    out
+}
+
+priv fn base_name(path: str) -> str {
+    let end = path.len()
+    while end > 0u64 && path.byte(end - 1) == '/' {
+        end = end - 1
+    }
+    let start = end
+    while start > 0u64 && path.byte(start - 1) != '/' {
+        start = start - 1
+    }
+    path[start..end].clone()
+}
+
+priv fn safe_name(name: str) -> bool {
+    if name.len() == 0 || name.starts_with("/") || name.contains("\\") || name.contains(":") {
+        return false
+    }
+    let parts = name.split("/")
+    let idx: u64 = 0
+    for part in parts {
+        idx = idx + 1
+        if part == "" {
+            // A single trailing slash marks a directory entry; anything else is malformed.
+            if idx == parts.len() && name.ends_with("/") {
+                continue
+            }
+            return false
+        }
+        if part == "." || part == ".." {
+            return false
+        }
+    }
+    true
+}
+
+priv fn pad_u64(n: u64, width: u64) -> str {
+    let digits = ""
+    digits.push_u64(n)
+    pad_left(digits, width)
+}
+
+priv fn pad_left(s: str, width: u64) -> str {
+    let out = ""
+    let pad = if s.len() < width { width - s.len() } else { 0u64 }
+    for _ in 0..pad {
+        out.push(" ")
+    }
+    out.push(s)
+    out
+}
+
+priv fn pad_right(s: str, width: u64) -> str {
+    let out = s.clone()
+    let pad = if s.len() < width { width - s.len() } else { 0u64 }
+    for _ in 0..pad {
+        out.push(" ")
+    }
+    out
+}
+
+priv fn say(s: str) needs { std.sys.Stdio } {
+    let _ = try {
+        let _ = std.sys.Stdio.write_out(std.bytes.of_str(s))?
+        true
+    } catch {
+        _ => false
+    }
+}
+
+priv fn usage() needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("bloodzip 0.1.0 — ZIP archives, written in Blood")
+    std.sys.Stdio.eprintln("")
+    std.sys.Stdio.eprintln("usage:")
+    std.sys.Stdio.eprintln("  bloodzip zip [-l LEVEL] ARCHIVE FILE...   create an archive (level 0-9, default 6)")
+    std.sys.Stdio.eprintln("  bloodzip unzip ARCHIVE [DIR]             extract (default: current directory)")
+    std.sys.Stdio.eprintln("  bloodzip list ARCHIVE                    list members")
+    std.sys.Stdio.eprintln("  bloodzip test ARCHIVE                    verify every member's CRC")
+    std.sys.Stdio.eprintln("  bloodzip bench [-l LEVEL] FILE...        time create and verify on a file")
+}
