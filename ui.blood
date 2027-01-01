@@ -1,0 +1,447 @@
+/// BloodZip native macOS UI
+/// Beautiful Cocoa interface with Finder integration and drag-and-drop
+namespace bloodzip.ui
+
+@derive(Copy, Eq, Show)
+pub enum Tab {
+    Compress,
+    Extract,
+    Browse,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    // Compress tab
+    DraggedFiles(Vec<str>),
+    SelectedCompressLevel(compress.Level),
+    SelectedAlgorithm(compress.Algorithm),
+    ToggleEncrypt,
+    ToggleSolid,
+    StartCompress,
+    CancelCompress,
+    
+    // Extract tab
+    SelectArchive,
+    SelectOutput,
+    StartExtract,
+    CancelExtract,
+    
+    // Browse tab
+    BrowseArchive,
+    SelectFile,
+    PreviewFile,
+    
+    // Progress
+    UpdateProgress(compress.Progress),
+    CompressionComplete,
+    ExtractionComplete,
+    
+    // General
+    SelectTab(Tab),
+    ShowSettings,
+    ShowAbout,
+    Quit,
+}
+
+pub struct State {
+    pub active_tab: Tab
+    pub compress_state: CompressState
+    pub extract_state: ExtractState
+    pub browse_state: BrowseState
+}
+
+pub struct CompressState {
+    pub input_files: Vec<str>
+    pub output_file: str
+    pub level: compress.Level
+    pub algorithm: compress.Algorithm
+    pub encrypt: bool
+    pub password: str
+    pub solid: bool
+    pub progress: compress.Progress
+    pub is_compressing: bool
+}
+
+pub struct ExtractState {
+    pub archive_file: str
+    pub output_dir: str
+    pub password: str
+    pub progress: compress.Progress
+    pub is_extracting: bool
+}
+
+pub struct BrowseState {
+    pub archive_file: str
+    pub contents: Vec<FileInfo>
+    pub selected: Option<u64>
+    pub preview_data: Option<str>
+}
+
+pub struct FileInfo {
+    pub name: str
+    pub size: u64
+    pub compressed: u64
+    pub date: str
+    pub is_dir: bool
+}
+
+pub fn initial_state() -> State {
+    State {
+        active_tab: Tab.Compress,
+        compress_state: CompressState {
+            input_files: Vec::new(),
+            output_file: "",
+            level: compress.Level.Normal,
+            algorithm: compress.Algorithm.Deflate,
+            encrypt: false,
+            password: "",
+            solid: false,
+            progress: compress.empty_progress(),
+            is_compressing: false,
+        },
+        extract_state: ExtractState {
+            archive_file: "",
+            output_dir: "",
+            password: "",
+            progress: compress.empty_progress(),
+            is_extracting: false,
+        },
+        browse_state: BrowseState {
+            archive_file: "",
+            contents: Vec::new(),
+            selected: .None,
+            preview_data: .None,
+        },
+    }
+}
+
+pub fn update(mut state: State, msg: Msg) -> State needs { std.sys.Fs, std.os.Libc } {
+    match msg {
+        Msg.DraggedFiles(files) => {
+            state.compress_state.input_files = files
+            state
+        },
+        Msg.SelectedCompressLevel(level) => {
+            state.compress_state.level = level
+            state
+        },
+        Msg.SelectedAlgorithm(algo) => {
+            state.compress_state.algorithm = algo
+            state
+        },
+        Msg.ToggleEncrypt => {
+            state.compress_state.encrypt = !state.compress_state.encrypt
+            state
+        },
+        Msg.ToggleSolid => {
+            state.compress_state.solid = !state.compress_state.solid
+            state
+        },
+        Msg.StartCompress => {
+            state.compress_state.is_compressing = true
+            // Spawn compression background task
+            state
+        },
+        Msg.CancelCompress => {
+            state.compress_state.is_compressing = false
+            state
+        },
+        Msg.SelectArchive => {
+            // TODO: File picker dialog
+            state
+        },
+        Msg.SelectOutput => {
+            // TODO: Folder picker dialog
+            state
+        },
+        Msg.StartExtract => {
+            state.extract_state.is_extracting = true
+            state
+        },
+        Msg.CancelExtract => {
+            state.extract_state.is_extracting = false
+            state
+        },
+        Msg.UpdateProgress(progress) => {
+            match state.active_tab {
+                Tab.Compress => state.compress_state.progress = progress,
+                Tab.Extract => state.extract_state.progress = progress,
+                _ => {},
+            }
+            state
+        },
+        Msg.SelectTab(tab) => {
+            state.active_tab = tab
+            state
+        },
+        Msg.Quit => state,
+        _ => state,
+    }
+}
+
+pub fn run_window(mut state: State) -> u8 needs { ui.WindowHost, std.sys.Host } {
+    // Initialize Cocoa window host
+    let window = ui.WindowHost.create_window(
+        "BloodZip 1.0",
+        800,
+        600,
+        render_view(state),
+    )
+    
+    // Event loop
+    loop {
+        match window.wait_event() {
+            Ok(event) => {
+                state = update(state, event)
+                window.redraw(render_view(state))
+                
+                if state.active_tab.is_quit() {
+                    break
+                }
+            },
+            Err(_) => break,
+        }
+    }
+    
+    window.destroy()
+    0
+}
+
+priv fn render_view(state: State) -> ui.View {
+    ui.vstack(
+        vec![
+            render_tabbar(state.active_tab),
+            match state.active_tab {
+                Tab.Compress => render_compress_tab(state.compress_state),
+                Tab.Extract => render_extract_tab(state.extract_state),
+                Tab.Browse => render_browse_tab(state.browse_state),
+            },
+        ],
+    )
+}
+
+priv fn render_tabbar(active: Tab) -> ui.View {
+    ui.hstack(vec![
+        ui.button("Compress", active == Tab.Compress, Msg.SelectTab(Tab.Compress)),
+        ui.button("Extract", active == Tab.Extract, Msg.SelectTab(Tab.Extract)),
+        ui.button("Browse", active == Tab.Browse, Msg.SelectTab(Tab.Browse)),
+        ui.spacer(),
+        ui.button("⚙", false, Msg.ShowSettings),
+    ])
+}
+
+priv fn render_compress_tab(state: CompressState) -> ui.View {
+    ui.vstack(vec![
+        ui.text("Create Archive", ui.Font.title()),
+        ui.spacer_sm(),
+        
+        // Drag and drop area
+        ui.box(
+            ui.vstack(vec![
+                if state.input_files.len() == 0 {
+                    ui.text("Drag files here", ui.Font.body())
+                } else {
+                    ui.vstack({
+                        let mut items = Vec::new()
+                        for file in state.input_files {
+                            items.push(ui.text(file, ui.Font.body_sm()))
+                        }
+                        items
+                    }),
+                },
+            ]),
+            "drop_target",
+        ),
+        
+        ui.spacer(),
+        
+        // Output filename
+        ui.hstack(vec![
+            ui.label("Output:"),
+            ui.textfield(state.output_file, ""),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        // Algorithm selection
+        ui.hstack(vec![
+            ui.label("Algorithm:"),
+            ui.dropdown(
+                vec!["DEFLATE (ZIP)", "LZMA2 (7z)", "Deflate64", "Brotli"],
+                0,
+                Msg.SelectedAlgorithm(compress.Algorithm.Deflate),
+            ),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        // Compression level slider
+        ui.hstack(vec![
+            ui.label("Level:"),
+            ui.slider(0, 9, 6, Msg.SelectedCompressLevel(compress.Level.Normal)),
+            ui.label("Normal", ui.Font.body_sm()),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        // Checkboxes
+        ui.vstack(vec![
+            ui.checkbox("Encrypt with password", state.encrypt, Msg.ToggleEncrypt),
+            if state.encrypt {
+                ui.textfield_secure(state.password, "Enter password")
+            } else {
+                ui.empty()
+            },
+            ui.checkbox("Solid archive (better ratio)", state.solid, Msg.ToggleSolid),
+        ]),
+        
+        ui.spacer(),
+        
+        // Progress or buttons
+        if state.is_compressing {
+            render_progress_bar(state.progress)
+        } else {
+            ui.hstack(vec![
+                ui.button("Compress", false, Msg.StartCompress),
+                ui.button("Cancel", false, Msg.CancelCompress),
+            ]),
+        },
+    ])
+}
+
+priv fn render_extract_tab(state: ExtractState) -> ui.View {
+    ui.vstack(vec![
+        ui.text("Extract Archive", ui.Font.title()),
+        ui.spacer_sm(),
+        
+        // Archive selection
+        ui.hstack(vec![
+            ui.label("Archive:"),
+            ui.textfield(state.archive_file, ""),
+            ui.button("Browse...", false, Msg.SelectArchive),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        // Output directory
+        ui.hstack(vec![
+            ui.label("Extract to:"),
+            ui.textfield(state.output_dir, ""),
+            ui.button("Browse...", false, Msg.SelectOutput),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        // Password (optional)
+        ui.hstack(vec![
+            ui.label("Password:"),
+            ui.textfield_secure(state.password, ""),
+        ]),
+        
+        ui.spacer(),
+        
+        // Progress or buttons
+        if state.is_extracting {
+            render_progress_bar(state.progress)
+        } else {
+            ui.hstack(vec![
+                ui.button("Extract", false, Msg.StartExtract),
+                ui.button("Cancel", false, Msg.CancelExtract),
+            ]),
+        },
+    ])
+}
+
+priv fn render_browse_tab(state: BrowseState) -> ui.View {
+    ui.vstack(vec![
+        ui.text("Browse Archive", ui.Font.title()),
+        ui.spacer_sm(),
+        
+        ui.hstack(vec![
+            ui.textfield(state.archive_file, ""),
+            ui.button("Open...", false, Msg.BrowseArchive),
+        ]),
+        
+        ui.spacer_sm(),
+        
+        ui.hstack(vec![
+            // File list (left)
+            ui.box(
+                ui.vstack({
+                    let mut items = Vec::new()
+                    for (i, file) in state.contents.iter().enumerate() {
+                        items.push(ui.text(file.name, ui.Font.body_sm()))
+                    }
+                    items
+                }),
+                "file_list",
+            ),
+            
+            // Preview (right)
+            ui.box(
+                match state.preview_data {
+                    .Some(data) => ui.text(data, ui.Font.code_sm()),
+                    .None => ui.text("Select a file to preview", ui.Font.body()),
+                },
+                "preview_pane",
+            ),
+        ]),
+    ])
+}
+
+priv fn render_progress_bar(progress: compress.Progress) -> ui.View {
+    let percent = if progress.total_bytes > 0 {
+        (progress.bytes_processed as f32) / (progress.total_bytes as f32) * 100.0
+    } else {
+        0.0
+    }
+    
+    ui.vstack(vec![
+        ui.text(progress.current_file, ui.Font.body()),
+        ui.progress_bar(percent),
+        ui.hstack(vec![
+            ui.text(
+                format_bytes(progress.bytes_processed) + " / " + format_bytes(progress.total_bytes),
+                ui.Font.body_sm(),
+            ),
+            ui.spacer(),
+            ui.text(
+                format_speed(progress.speed_mbps) + " • " + format_eta(progress.eta_seconds),
+                ui.Font.body_sm(),
+            ),
+        ]),
+    ])
+}
+
+/// Native macOS colors
+priv fn color_bg() -> ui.Color { ui.Color.from_rgb(0xF5F5F7, 1.0) }
+priv fn color_text() -> ui.Color { ui.Color.from_rgb(0x000000, 1.0) }
+priv fn color_accent() -> ui.Color { ui.Color.from_rgb(0x007AFF, 1.0) }
+priv fn color_error() -> ui.Color { ui.Color.from_rgb(0xFF3B30, 1.0) }
+
+priv fn format_bytes(bytes: u64) -> str {
+    if bytes < 1024 {
+        return bytes.to_str() + " B"
+    }
+    if bytes < 1024 * 1024 {
+        return (bytes / 1024).to_str() + " KB"
+    }
+    if bytes < 1024 * 1024 * 1024 {
+        return (bytes / (1024 * 1024)).to_str() + " MB"
+    }
+    (bytes / (1024 * 1024 * 1024)).to_str() + " GB"
+}
+
+priv fn format_speed(mbps: f32) -> str {
+    mbps.to_str()[0..5] + " MB/s"
+}
+
+priv fn format_eta(seconds: u64) -> str {
+    if seconds < 60 {
+        return seconds.to_str() + "s"
+    }
+    if seconds < 3600 {
+        return (seconds / 60).to_str() + "m"
+    }
+    (seconds / 3600).to_str() + "h"
+}

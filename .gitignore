@@ -1,0 +1,58 @@
+# Ignore common patterns
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+
+# Build artifacts
+target/
+build/
+dist/
+*.wasm
+*.app/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.impeccable/
+
+# Dependencies
+node_modules/
+vendor/
+Gemfile.lock
+Cargo.lock
+
+# Test coverage
+coverage/
+.coverage
+
+# Environment
+.env
+.env.local
+*.pem
+*.key
+
+# Temporary
+.tmp/
+*.log
+.cache/
+
+# OS
+Thumbs.db
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Project specific
+*.zip
+*.7z
+*.rar
+test_data/
+benchmarks/results/

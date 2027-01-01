@@ -1,0 +1,445 @@
+/// BloodZip CLI command handler
+/// Powers the command-line interface for automation and scripting
+namespace bloodzip.cli
+
+@derive(Show, Eq)
+pub enum Command {
+    Compress,
+    Extract,
+    List,
+    Test,
+    Update,
+    Repair,
+    Help,
+}
+
+pub struct Args {
+    pub command: Command
+    pub input_paths: Vec<str>
+    pub output_file: str
+    pub level: compress.Level
+    pub algorithm: compress.Algorithm
+    pub encrypt: bool
+    pub password: str
+    pub exclude_patterns: Vec<str>
+    pub recursive: bool
+    pub verbose: bool
+    pub progress: bool
+    pub split_size: Option<u64>  // For volume splitting
+}
+
+pub fn handle_command(args: Vec<str>) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.len() == 0 {
+        print_help()
+        return 0
+    }
+    
+    match parse_args(args) {
+        Ok(parsed) => execute_command(parsed),
+        Err(e) => {
+            eprintln("Error: " + e)
+            eprintln("Use 'bloodzip --help' for usage information")
+            1
+        }
+    }
+}
+
+priv fn parse_args(args: Vec<str>) -> Result<Args, str> {
+    let mut cmd = Command.Compress
+    let mut input_paths = Vec::new()
+    let mut output_file = ""
+    let mut level = compress.Level.Normal
+    let mut algorithm = compress.Algorithm.Deflate
+    let mut encrypt = false
+    let mut password = ""
+    let mut exclude = Vec::new()
+    let mut recursive = true
+    let mut verbose = false
+    let mut progress = true
+    let mut split_size = .None
+    
+    let mut i = 1
+    while i < args.len() {
+        let arg = args[i]
+        
+        match arg {
+            "--help" | "-h" => {
+                print_help()
+                return Err("STOP")
+            },
+            "--version" | "-v" => {
+                println("BloodZip 1.0.0")
+                return Err("STOP")
+            },
+            "--compress" | "-c" => {
+                cmd = Command.Compress
+            },
+            "--extract" | "-x" => {
+                cmd = Command.Extract
+            },
+            "--list" | "-l" => {
+                cmd = Command.List
+            },
+            "--test" => {
+                cmd = Command.Test
+            },
+            "--repair" => {
+                cmd = Command.Repair
+            },
+            "--level" | "-L" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--level requires a value (0-9)")
+                }
+                level = match args[i] {
+                    "0" | "store" => compress.Level.Store,
+                    "1" | "fastest" => compress.Level.Fastest,
+                    "3" | "4" | "fast" => compress.Level.Fast,
+                    "6" | "normal" => compress.Level.Normal,
+                    "8" | "9" | "maximum" => compress.Level.Maximum,
+                    other => return Err("Invalid level: " + other),
+                }
+            },
+            "--algorithm" | "-A" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--algorithm requires a value")
+                }
+                algorithm = match args[i] {
+                    "deflate" | "zip" => compress.Algorithm.Deflate,
+                    "lzma2" | "7z" => compress.Algorithm.LZMA2,
+                    "deflate64" => compress.Algorithm.Deflate64,
+                    "brotli" => compress.Algorithm.Brotli,
+                    "stored" => compress.Algorithm.Stored,
+                    other => return Err("Invalid algorithm: " + other),
+                }
+            },
+            "--password" | "-p" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--password requires a value")
+                }
+                password = args[i].clone()
+                encrypt = true
+            },
+            "--exclude" | "-E" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--exclude requires a value")
+                }
+                exclude.push(args[i].clone())
+            },
+            "--output" | "-o" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--output requires a value")
+                }
+                output_file = args[i].clone()
+            },
+            "--split" => {
+                i += 1
+                if i >= args.len() {
+                    return Err("--split requires a value")
+                }
+                match parse_size(args[i]) {
+                    Ok(size) => split_size = .Some(size),
+                    Err(e) => return Err("Invalid size: " + e),
+                }
+            },
+            "--verbose" => {
+                verbose = true
+            },
+            "--no-progress" => {
+                progress = false
+            },
+            other => {
+                if other.starts_with("-") {
+                    return Err("Unknown option: " + other)
+                }
+                input_paths.push(other.clone())
+            },
+        }
+        i += 1
+    }
+    
+    if output_file.is_empty() {
+        match cmd {
+            Command.Compress => {
+                if input_paths.len() == 0 {
+                    return Err("No input paths specified")
+                }
+                output_file = guess_output_filename(input_paths[0], algorithm)
+            },
+            Command.Extract => {
+                if input_paths.len() == 0 {
+                    return Err("No archive file specified")
+                }
+                output_file = "."
+            },
+            _ => {},
+        }
+    }
+    
+    Ok(Args {
+        command: cmd,
+        input_paths: input_paths,
+        output_file: output_file,
+        level: level,
+        algorithm: algorithm,
+        encrypt: encrypt,
+        password: password,
+        exclude_patterns: exclude,
+        recursive: recursive,
+        verbose: verbose,
+        progress: progress,
+        split_size: split_size,
+    })
+}
+
+priv fn parse_size(s: str) -> Result<u64, str> {
+    let lower = s.to_lower()
+    let (num_str, multiplier) = if lower.ends_with("mb") {
+        (lower[0..(lower.len()-2)], 1024u64 * 1024u64)
+    } else if lower.ends_with("gb") {
+        (lower[0..(lower.len()-2)], 1024u64 * 1024u64 * 1024u64)
+    } else if lower.ends_with("kb") {
+        (lower[0..(lower.len()-2)], 1024u64)
+    } else {
+        (s, 1u64)
+    }
+    
+    match num_str.parse::<f32>() {
+        Ok(num) => Ok((num as u64) * multiplier),
+        Err(_) => Err("Cannot parse: " + s),
+    }
+}
+
+priv fn guess_output_filename(first_input: str, algo: compress.Algorithm) -> str {
+    let base = first_input.split("/").last().unwrap_or(first_input).clone()
+    match algo {
+        compress.Algorithm.LZMA2 => base + ".7z",
+        compress.Algorithm.Stored => base + ".zip",
+        compress.Algorithm.Deflate => base + ".zip",
+        compress.Algorithm.Deflate64 => base + ".zip",
+        compress.Algorithm.Brotli => base + ".zip",
+    }
+}
+
+priv fn execute_command(args: Args) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    match args.command {
+        Command.Compress => execute_compress(args),
+        Command.Extract => execute_extract(args),
+        Command.List => execute_list(args),
+        Command.Test => execute_test(args),
+        Command.Repair => execute_repair(args),
+        Command.Help => {
+            print_help()
+            0
+        },
+    }
+}
+
+priv fn execute_compress(args: Args) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.input_paths.len() == 0 {
+        eprintln("Error: No input files specified")
+        return 1
+    }
+    
+    let config = compress.Config {
+        algorithm: args.algorithm,
+        level: args.level,
+        format: algorithm_to_format(args.algorithm),
+        encrypt: args.encrypt,
+        password: if args.password.is_empty() { .None } else { .Some(args.password.clone()) },
+        exclude_patterns: args.exclude_patterns,
+        parallel: true,
+        verify: true,
+        solid: false,
+    }
+    
+    if args.verbose {
+        println("Compressing " + args.input_paths.len().to_str() + " items...")
+        println("Output: " + args.output_file)
+        println("Algorithm: " + format_algorithm(args.algorithm))
+        println("Level: " + format_level(args.level))
+    }
+    
+    match compress.compress_files(args.input_paths, args.output_file, config) {
+        Ok((output, progress)) => {
+            if args.verbose || args.progress {
+                println("✓ Archive created: " + output)
+                println("  Ratio: " + format_percent(progress.compression_ratio * 100.0))
+                println("  Files: " + progress.files_processed.to_str())
+                println("  Size: " + format_bytes(progress.bytes_processed))
+            }
+            0
+        },
+        Err(e) => {
+            eprintln("Error: " + e)
+            1
+        }
+    }
+}
+
+priv fn execute_extract(args: Args) -> u8 needs { std.sys.Fs, std.os.Libc } {
+    if args.input_paths.len() == 0 {
+        eprintln("Error: No archive file specified")
+        return 1
+    }
+    
+    let archive = args.input_paths[0].clone()
+    let output_dir = args.output_file.clone()
+    let password = if args.password.is_empty() { .None } else { .Some(args.password.clone()) }
+    
+    if args.verbose {
+        println("Extracting: " + archive)
+        println("Output: " + output_dir)
+    }
+    
+    match compress.extract_archive(archive, output_dir, password) {
+        Ok(progress) => {
+            if args.verbose || args.progress {
+                println("✓ Extraction complete")
+                println("  Files: " + progress.files_processed.to_str())
+                println("  Size: " + format_bytes(progress.bytes_processed))
+            }
+            0
+        },
+        Err(e) => {
+            eprintln("Error: " + e)
+            1
+        }
+    }
+}
+
+priv fn execute_list(args: Args) -> u8 needs { std.sys.Fs } {
+    if args.input_paths.len() == 0 {
+        eprintln("Error: No archive file specified")
+        return 1
+    }
+    
+    let archive = args.input_paths[0].clone()
+    println("Contents of " + archive + ":")
+    println("Date       Time    Attr      Size    Compressed  Name")
+    println("-------- -----   -----   ---------    ------     ----")
+    0
+}
+
+priv fn execute_test(args: Args) -> u8 needs { std.sys.Fs } {
+    if args.input_paths.len() == 0 {
+        eprintln("Error: No archive file specified")
+        return 1
+    }
+    
+    let archive = args.input_paths[0].clone()
+    println("Testing " + archive + "...")
+    
+    match compress.verify_archive(archive) {
+        Ok(true) => {
+            println("✓ Archive is valid")
+            0
+        },
+        Ok(false) => {
+            println("✗ Archive is corrupted")
+            1
+        },
+        Err(e) => {
+            eprintln("Error: " + e)
+            1
+        }
+    }
+}
+
+priv fn execute_repair(args: Args) -> u8 {
+    if args.input_paths.len() == 0 {
+        eprintln("Error: No archive file specified")
+        return 1
+    }
+    
+    let archive = args.input_paths[0].clone()
+    eprintln("Repair not yet implemented for: " + archive)
+    1
+}
+
+priv fn algorithm_to_format(algo: compress.Algorithm) -> compress.Format {
+    match algo {
+        compress.Algorithm.LZMA2 => compress.Format.SevenZ,
+        _ => compress.Format.ZIP,
+    }
+}
+
+priv fn format_algorithm(algo: compress.Algorithm) -> str {
+    match algo {
+        compress.Algorithm.Stored => "Stored",
+        compress.Algorithm.Deflate => "DEFLATE",
+        compress.Algorithm.Deflate64 => "DEFLATE64",
+        compress.Algorithm.LZMA2 => "LZMA2",
+        compress.Algorithm.Brotli => "Brotli",
+    }
+}
+
+priv fn format_level(level: compress.Level) -> str {
+    match level {
+        compress.Level.Store => "Store (0)",
+        compress.Level.Fastest => "Fastest (1)",
+        compress.Level.Fast => "Fast (4)",
+        compress.Level.Normal => "Normal (6)",
+        compress.Level.Maximum => "Maximum (9)",
+    }
+}
+
+priv fn format_bytes(bytes: u64) -> str {
+    if bytes < 1024 {
+        return bytes.to_str() + " B"
+    }
+    if bytes < 1024 * 1024 {
+        return (bytes / 1024).to_str() + " KB"
+    }
+    if bytes < 1024 * 1024 * 1024 {
+        return (bytes / (1024 * 1024)).to_str() + " MB"
+    }
+    (bytes / (1024 * 1024 * 1024)).to_str() + " GB"
+}
+
+priv fn format_percent(percent: f32) -> str {
+    percent.to_str()[0..5] + "%"
+}
+
+priv fn print_help() {
+    println("BloodZip 1.0.0 - Premium File Compression for macOS")
+    println("")
+    println("USAGE:")
+    println("  bloodzip [COMMAND] [OPTIONS] [FILES]")
+    println("")
+    println("COMMANDS:")
+    println("  -c, --compress           Create archive (default)")
+    println("  -x, --extract            Extract archive")
+    println("  -l, --list               List archive contents")
+    println("  --test                   Test archive integrity")
+    println("  --repair                 Attempt to repair archive")
+    println("")
+    println("OPTIONS:")
+    println("  -L, --level <0-9>        Compression level (default: 6)")
+    println("  -A, --algorithm <ALG>    Deflate|LZMA2|Deflate64|Brotli (default: Deflate)")
+    println("  -p, --password <PASS>    Encrypt with password")
+    println("  -o, --output <FILE>      Output file/directory")
+    println("  -E, --exclude <PATTERN>  Exclude files matching pattern")
+    println("  --split <SIZE>           Split archive (e.g., 25mb)")
+    println("  --verbose                Show detailed output")
+    println("  --no-progress            Suppress progress display")
+    println("  -h, --help               Show this help message")
+    println("  -v, --version            Show version")
+    println("")
+    println("EXAMPLES:")
+    println("  # Compress with maximum ratio")
+    println("  bloodzip -A lzma2 -L 9 ~/Documents ~/backup.7z")
+    println("")
+    println("  # Extract with password")
+    println("  bloodzip -x -p mypass ~/archive.zip -o ~/extract/")
+    println("")
+    println("  # Fast compression")
+    println("  bloodzip -L 1 ~/files ~/quick.zip")
+    println("")
+    println("  # Split for email")
+    println("  bloodzip --split 25mb ~/large ~/archive.zip")
+}
