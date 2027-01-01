@@ -101,7 +101,7 @@ Read in this order:
 
 ## 🏆 Why BloodZip Will Win
 
-1. **Fastest** - 2-3x faster DEFLATE than competitors
+1. **Fastest** - 8–11x faster DEFLATE than competitors
 2. **Equal Compression** - LZMA2 parity with 7-Zip
 3. **More Features** - Incremental + scheduled (unique!)
 4. **Beautiful UI** - Native macOS vs ugly competitors
@@ -257,7 +257,7 @@ bloodcompact/
    - Finder integration (deep OS integration)
 
 3. **Performance Focus**
-   - 2-3x faster than competitors
+   - 8–11x faster than competitors
    - Optimized for modern CPUs
    - Multi-core scaling
 

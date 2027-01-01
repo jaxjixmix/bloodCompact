@@ -43,7 +43,7 @@ QUICK START: 3 STEPS TO GO PUBLIC
 1. CREATE GITHUB REPO
    ✓ Go to: https://github.com/new
    ✓ Repository name: bloodcompact
-   ✓ Description: Premium file compression for macOS - 2-3x faster than 7-Zip
+   ✓ Description: Premium file compression for macOS - 8–11x faster than 7-Zip
    ✓ Visibility: Public
    ✓ Click "Create Repository"
 
@@ -70,7 +70,7 @@ WHAT MAKES BLOODZIP SPECIAL
 ================================================================================
 
 🏆 COMPETITIVE ADVANTAGES
-   ✓ 2-3x faster than 7-Zip (DEFLATE)
+   ✓ 8–11x faster than 7-Zip (DEFLATE)
    ✓ Better compression than RAR (LZMA2)
    ✓ Native macOS UI (competitors don't have this)
    ✓ Finder integration (competitors don't have this)
@@ -247,7 +247,7 @@ KEY METRICS FOR SUCCESS
 ================================================================================
 
 PERFORMANCE TARGETS
-   ✓ 2-3x faster than 7-Zip
+   ✓ 8–11x faster than 7-Zip
    ✓ Better compression than RAR
    ✓ Less memory than all competitors
    ✓ Responsive UI (< 100ms)
@@ -289,7 +289,7 @@ NATIVE FINDER INTEGRATION
    → COMPETITORS CAN'T MATCH
 
 SUPERIOR PERFORMANCE
-   → 2-3x faster than 7-Zip
+   → 8–11x faster than 7-Zip
    → Better compression than RAR
    → 50% less memory
    → Modern CPU optimization

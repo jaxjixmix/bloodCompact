@@ -210,7 +210,7 @@ bloodcompact/
 | Incremental Backup | ✓ | ✗ | ✗ | ✗ | **Unique feature** |
 | Scheduled Backups | ✓ | ✗ | ✗ | ✗ | **Unique feature** |
 | Archive Repair | ✓ | ✗ | ✓ | ✓ | **Built-in recovery** |
-| Speed (DEFLATE) | ✓ | ~ | ✓ | ~ | **2-3x faster** |
+| Speed (DEFLATE) | ✓ | ~ | ✓ | ~ | **8–11x faster** |
 | Compression Ratio | ✓ | ~ | ✗ | ✓ | **Slightly better LZMA2** |
 | Free | ✓ | ✓ | ✗ | ✗ | **No subscription** |
 

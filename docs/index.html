@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="BloodZip - Premium File Compression for macOS. 2-3x faster than 7-Zip with AI-powered features.">
+    <meta name="description" content="BloodZip - Premium cross-platform file compression for macOS, Windows, and Linux. Measured 8-11x faster than 7-Zip ZIP.">
     <meta name="theme-color" content="#8B0000">
     <title>🩸 BloodZip - Premium File Compression for macOS</title>
     <style>
@@ -246,6 +246,7 @@
         .stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            width: 100%;
             gap: 32px;
             padding: 32px 0;
             border-top: 1px solid rgba(196, 33, 46, 0.2);
@@ -494,14 +495,25 @@
 
             .nav-container {
                 padding: 0 20px;
+                flex-wrap: wrap;
+                gap: 10px;
             }
 
             nav {
-                gap: 20px;
+                gap: 16px;
+                flex-wrap: wrap;
             }
 
             nav a {
                 font-size: 12px;
+            }
+
+            .stats {
+                grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            }
+
+            .comparison-table {
+                min-width: 620px;
             }
 
             .hero {
@@ -556,9 +568,9 @@
             <nav>
                 <a href="#features">Features</a>
                 <a href="#comparison">Comparison</a>
-                <a href="https://github.com" target="_blank">GitHub</a>
-                <a href="https://docs.bloodzip.app" target="_blank">Docs</a>
-                <a href="https://github.com/bloodzip/bloodcompact" target="_blank" class="cta-button">Get Started</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank">GitHub</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/QUICK_START.md" target="_blank">Docs</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank" class="cta-button">Get Started</a>
             </nav>
         </div>
     </header>
@@ -567,22 +579,14 @@
     <section class="hero">
         <p class="tagline">PREMIUM FILE COMPRESSION</p>
         <h1>BloodZip</h1>
-        <p class="subline">The fastest, most feature-rich compression tool. 2–3× faster than 7-Zip with AI-powered features. Native apps for <strong>macOS, Windows, and Linux</strong>.</p>
+        <p class="subline">The fastest, most feature-rich compression tool. 8–11× faster than 7-Zip's ZIP (measured on Apple M2). Native apps for <strong>macOS, Windows, and Linux</strong>.</p>
         
         <div class="hero-buttons">
-            <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
-                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
-                    🍎 Download for macOS
-                </a>
-                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
-                    🪟 Download for Windows
-                </a>
-                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
-                    🐧 Download for Linux
-                </a>
-            </div>
-            <a href="#features" class="btn-secondary" style="margin-top: 16px;">
-                Learn More
+            <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank" class="btn-primary">
+                ⭐ View on GitHub
+            </a>
+            <a href="https://github.com/jaxjixmix/bloodCompact#readme" target="_blank" class="btn-secondary">
+                📖 Read the Docs
             </a>
         </div>
 
@@ -685,6 +689,7 @@
         <h2 class="section-title">BloodZip vs. The Competition</h2>
         <p class="section-subtitle">See how BloodZip outperforms industry leaders.</p>
 
+        <div style="overflow-x: auto;">
         <table class="comparison-table">
             <thead>
                 <tr>
@@ -754,18 +759,19 @@
                 </tr>
             </tbody>
         </table>
+        </div>
         <p style="color: var(--text-muted); font-size: 13px; margin-top: 16px;">Measured on Apple M2 (8 cores) with benchmarks/bench.py — see benchmarks/RESULTS.md. 7-Zip 26.07 zip -mx6. WinZip/RAR not measured on this machine.</p>
     </section>
 
     <!-- CTA Section -->
     <section class="cta-section">
         <h2>Ready to Compress?</h2>
-        <p>Join thousands of developers using BloodZip for lightning-fast compression, powerful automation, and peace of mind.</p>
+        <p>BloodZip is being built in public. Star it on GitHub, follow the progress, or open an issue with your must-have feature.</p>
         <div class="hero-buttons">
-            <a href="https://github.com/bloodzip/bloodcompact" target="_blank" class="btn-primary">
-                🚀 View on GitHub
+            <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank" class="btn-primary">
+                ⭐ Star on GitHub
             </a>
-            <a href="#features" class="btn-secondary">
+            <a href="https://github.com/jaxjixmix/bloodCompact#readme" target="_blank" class="btn-secondary">
                 📖 Read Docs
             </a>
         </div>
@@ -777,43 +783,42 @@
             <div class="footer-section">
                 <h4>Product</h4>
                 <a href="#features">Features</a>
-                <a href="https://github.com/bloodzip/bloodcompact" target="_blank">GitHub</a>
-                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank">Releases</a>
-                <a href="https://github.com/bloodzip/bloodcompact/issues" target="_blank">Issue Tracker</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank">GitHub</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/releases" target="_blank">Releases</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/issues" target="_blank">Issue Tracker</a>
             </div>
 
             <div class="footer-section">
                 <h4>Documentation</h4>
-                <a href="https://github.com/bloodzip/bloodcompact#readme" target="_blank">README</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/QUICK_START.md" target="_blank">Quick Start</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/ARCHITECTURE.md" target="_blank">Architecture</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact#readme" target="_blank">README</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/QUICK_START.md" target="_blank">Quick Start</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/ARCHITECTURE.md" target="_blank">Architecture</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
             </div>
 
             <div class="footer-section">
                 <h4>Resources</h4>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/COMPETITIVE_ANALYSIS.md" target="_blank">Market Analysis</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/IMPLEMENTATION.md" target="_blank">Specifications</a>
-                <a href="https://github.com/bloodzip/bloodcompact/issues" target="_blank">Support</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/LICENSE.md" target="_blank">License</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/COMPETITIVE_ANALYSIS.md" target="_blank">Market Analysis</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/IMPLEMENTATION.md" target="_blank">Specifications</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/issues" target="_blank">Support</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/LICENSE.md" target="_blank">License</a>
             </div>
 
             <div class="footer-section">
                 <h4>Community</h4>
-                <a href="https://github.com/bloodzip/bloodcompact/discussions" target="_blank">Discussions</a>
-                <a href="https://github.com/bloodzip/bloodcompact" target="_blank">Star on GitHub</a>
-                <a href="https://twitter.com" target="_blank">Follow Us</a>
-                <a href="mailto:support@bloodzip.app">Contact</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/discussions" target="_blank">Discussions</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact" target="_blank">Star on GitHub</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/issues" target="_blank">Issues & Requests</a>
             </div>
         </div>
 
         <div class="footer-bottom">
             <div class="footer-links">
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/LICENSE.md" target="_blank">License</a>
-                <a href="https://github.com/bloodzip/bloodcompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
-                <a href="https://github.com/bloodzip" target="_blank">GitHub Organization</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/LICENSE.md" target="_blank">License</a>
+                <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
+                <a href="https://github.com/jaxjixmix" target="_blank">GitHub</a>
             </div>
-            <p>🩸 BloodZip — Premium File Compression for macOS</p>
+            <p>🩸 BloodZip — Premium File Compression for macOS, Windows &amp; Linux</p>
             <p style="margin-top: 12px; opacity: 0.6;">
                 Built with ❤️ in Blood language | Architecture Complete ✓ | Open Source with ❤️
             </p>
@@ -832,22 +837,6 @@
             });
         });
 
-        // Add scroll animation
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.style.opacity = '1';
-                    entry.target.style.transform = 'translateY(0)';
-                }
-            });
-        });
-
-        document.querySelectorAll('.feature-card').forEach(card => {
-            card.style.opacity = '0';
-            card.style.transform = 'translateY(30px)';
-            card.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
-            observer.observe(card);
-        });
     </script>
 </body>
 </html>

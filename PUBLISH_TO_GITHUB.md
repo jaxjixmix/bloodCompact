@@ -13,7 +13,7 @@ This guide will walk you through publishing the BloodZip repository to GitHub as
 1. Go to [github.com/new](https://github.com/new)
 2. Fill in:
    - **Repository name:** `bloodcompact`
-   - **Description:** Premium file compression for macOS - 2-3x faster than 7-Zip
+   - **Description:** Premium file compression for macOS - 8–11x faster than 7-Zip
    - **Visibility:** Public
    - **Initialize:** Do NOT initialize with README
    - **License:** None (we have LICENSE.md)
@@ -145,7 +145,7 @@ When someone visits `github.com/YOUR_USERNAME/bloodcompact`:
 
 ```
 🩸 BloodZip - Premium file compression for macOS
-Premium file compression for macOS - 2-3x faster than 7-Zip
+Premium file compression for macOS - 8–11x faster than 7-Zip
 
 20 files | 5,063 lines | 180 KB
 
@@ -274,7 +274,7 @@ Use this link format when sharing:
 GitHub: https://github.com/YOUR_USERNAME/bloodcompact
 
 Architecture complete. Ready for implementation.
-2-3x faster than 7-Zip • Unique features • Free & open
+8–11x faster than 7-Zip • Unique features • Free & open
 
 ⭐ Star us on GitHub!
 ```

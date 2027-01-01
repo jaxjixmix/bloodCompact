@@ -32,7 +32,7 @@ BloodZip will become the **fastest, most feature-rich, and most user-friendly fi
 **BloodZip Advantages:**
 - Native Cocoa UI (matches macOS design language)
 - Finder context menu integration
-- 2-3x faster compression
+- 8–11x faster compression
 - Incremental backups
 - Better UX for casual users
 - Modern, beautiful interface
@@ -328,7 +328,7 @@ All figures measured on Apple M2 (8 cores) with `benchmarks/bench.py` — full t
 - Perfect for developers
 
 ### 4. Superior Performance (FASTER than competitors)
-- 2-3x faster than 7-Zip
+- 8–11x faster than 7-Zip
 - Better compression ratio than RAR
 - Less memory than competitors
 - Multi-core optimization

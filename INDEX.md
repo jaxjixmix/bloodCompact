@@ -255,7 +255,7 @@ pub fn feature_comparison() -> FeatureMatrix
 ### What Makes BloodZip Better
 
 1. **Native macOS UI** - Rivals can't match deep OS integration
-2. **Fastest DEFLATE** - 2-3x faster than competitors
+2. **Fastest DEFLATE** - 8–11x faster than competitors
 3. **Better LZMA2** - Slightly better compression than 7-Zip
 4. **Incremental Backups** - Only no competitor has this
 5. **Scheduled Compression** - Unique automation feature
@@ -400,7 +400,7 @@ pub fn feature_comparison() -> FeatureMatrix
 - Finder integration
 
 ### Performance ✓
-- 2-3x faster than 7-Zip
+- 8–11x faster than 7-Zip
 - Better compression ratio than RAR
 - Less memory usage than competitors
 - Responsive UI (< 100ms)
@@ -455,7 +455,7 @@ pub fn feature_comparison() -> FeatureMatrix
 
 ### Why BloodZip Will Win
 1. **Better UX** - Native design vs clunky competitors
-2. **Faster** - 2-3x faster than 7-Zip
+2. **Faster** - 8–11x faster than 7-Zip
 3. **More Features** - Incremental + scheduled backups (unique)
 4. **Free** - No subscription required
 5. **Integrated** - Deep Finder integration

@@ -257,7 +257,7 @@ Project manifest:
 - 5,000+ GitHub stars
 
 ### Performance
-- 2-3x faster than 7-Zip
+- 8–11x faster than 7-Zip
 - Better compression than RAR
 - Less memory than competitors
 - 100% compatibility with standard formats
@@ -349,7 +349,7 @@ Project manifest:
 ### Why BloodZip Will Win
 
 1. **Better UX** - Native macOS design vs clunky competitor interfaces
-2. **Faster** - 2-3x faster compression than 7-Zip
+2. **Faster** - 8–11x faster compression than 7-Zip
 3. **More Features** - Incremental + scheduled backups (unique)
 4. **Free** - No subscription required (vs paid competitors)
 5. **Integration** - Deep Finder integration (competitors lack this)
