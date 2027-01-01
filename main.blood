@@ -1,5 +1,6 @@
-/// BloodZip — High-performance file compression for macOS
-/// Entry point and CLI handler
+/// BloodZip - Cross-platform file compression
+/// Entry point: launches GUI on desktop, CLI for automation
+/// Supports: macOS, Windows, Linux
 namespace bloodzip
 
 pub fn main(args: Vec<str>) -> u8 {
@@ -10,8 +11,12 @@ pub fn main(args: Vec<str>) -> u8 {
     cli.handle_command(args)
 }
 
-priv fn launch_gui() -> u8 needs { ui.WindowHost, std.sys.Host } {
-    provide { ui.WindowHost, std.sys.Host, std.os.Libc } {
+priv fn launch_gui() -> u8 needs { std.sys.Host } {
+    // Platform-agnostic GUI launcher
+    // Uses Tauri on all platforms (handled by desktop layer)
+    // Falls back to CLI if desktop not available
+    
+    provide { std.sys.Host, std.os.Libc } {
         let state = ui.initial_state()
         ui.run_window(move state)
     }

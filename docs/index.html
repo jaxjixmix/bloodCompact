@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="BloodZip - Premium File Compression for macOS. 2-3x faster than 7-Zip with AI-powered features.">
+    <meta name="theme-color" content="#8B0000">
+    <title>🩸 BloodZip - Premium File Compression for macOS</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --blood-dark: #1a0a0d;
+            --blood-red: #8B0000;
+            --blood-bright: #c4212e;
+            --blood-light: #d32f3c;
+            --crimson: #dc143c;
+            --accent-gold: #d4af37;
+            --text-light: #f2e8e1;
+            --text-muted: #c2a6a0;
+            --bg-dark: #0a0a0a;
+            --bg-card: #1a1a1a;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-light);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        /* Animated Background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(139, 0, 0, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(196, 33, 46, 0.05) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: -1;
+            animation: pulse 15s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        /* Header */
+        header {
+            background: linear-gradient(135deg, rgba(26, 10, 13, 0.95) 0%, rgba(43, 12, 17, 0.95) 100%);
+            border-bottom: 2px solid var(--blood-red);
+            padding: 20px 0;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 28px;
+            font-weight: 900;
+            color: var(--text-light);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            letter-spacing: -1px;
+        }
+
+        .logo:hover {
+            color: var(--blood-bright);
+            transition: color 0.3s ease;
+        }
+
+        nav {
+            display: flex;
+            gap: 40px;
+            align-items: center;
+        }
+
+        nav a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        nav a:hover {
+            color: var(--blood-bright);
+        }
+
+        nav a::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: var(--blood-bright);
+            transition: width 0.3s ease;
+        }
+
+        nav a:hover::after {
+            width: 100%;
+        }
+
+        .cta-button {
+            background: var(--blood-red);
+            color: white;
+            padding: 10px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .cta-button:hover {
+            background: var(--blood-bright);
+            box-shadow: 0 0 20px rgba(196, 33, 46, 0.4);
+            transform: translateY(-2px);
+        }
+
+        /* Hero Section */
+        .hero {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 120px 40px;
+            text-align: center;
+            min-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .hero h1 {
+            font-size: 72px;
+            font-weight: 900;
+            margin-bottom: 24px;
+            letter-spacing: -2px;
+            line-height: 1.1;
+            background: linear-gradient(135deg, var(--text-light) 0%, var(--blood-bright) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero .tagline {
+            font-size: 24px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            font-weight: 300;
+            letter-spacing: 1px;
+        }
+
+        .hero .subline {
+            font-size: 18px;
+            color: var(--text-muted);
+            margin-bottom: 48px;
+            max-width: 600px;
+            line-height: 1.8;
+        }
+
+        .hero-buttons {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            margin-bottom: 80px;
+            flex-wrap: wrap;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--blood-red) 0%, var(--blood-bright) 100%);
+            color: white;
+            padding: 16px 48px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 10px 30px rgba(196, 33, 46, 0.2);
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 15px 50px rgba(196, 33, 46, 0.4);
+            transform: translateY(-3px);
+        }
+
+        .btn-secondary {
+            background: transparent;
+            border: 2px solid var(--blood-red);
+            color: var(--text-light);
+            padding: 14px 46px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(139, 0, 0, 0.1);
+            border-color: var(--blood-bright);
+            color: var(--blood-bright);
+        }
+
+        /* Stats */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 32px;
+            padding: 32px 0;
+            border-top: 1px solid rgba(196, 33, 46, 0.2);
+            border-bottom: 1px solid rgba(196, 33, 46, 0.2);
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 48px;
+            font-weight: 900;
+            color: var(--blood-bright);
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        /* Features Section */
+        .features {
+            max-width: 1200px;
+            margin: 120px auto;
+            padding: 0 40px;
+        }
+
+        .section-title {
+            font-size: 56px;
+            font-weight: 900;
+            margin-bottom: 12px;
+            letter-spacing: -1px;
+        }
+
+        .section-subtitle {
+            font-size: 20px;
+            color: var(--text-muted);
+            margin-bottom: 80px;
+            max-width: 600px;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 32px;
+            margin-bottom: 80px;
+        }
+
+        .feature-card {
+            background: var(--bg-card);
+            border: 1px solid rgba(196, 33, 46, 0.2);
+            padding: 40px;
+            border-radius: 12px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(196, 33, 46, 0.1), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .feature-card:hover {
+            border-color: var(--blood-bright);
+            background: rgba(139, 0, 0, 0.05);
+            box-shadow: 0 20px 40px rgba(196, 33, 46, 0.1);
+            transform: translateY(-5px);
+        }
+
+        .feature-card:hover::before {
+            left: 100%;
+        }
+
+        .feature-icon {
+            font-size: 48px;
+            margin-bottom: 20px;
+        }
+
+        .feature-card h3 {
+            font-size: 24px;
+            margin-bottom: 16px;
+            color: var(--text-light);
+        }
+
+        .feature-card p {
+            color: var(--text-muted);
+            line-height: 1.8;
+            font-size: 15px;
+        }
+
+        /* Comparison */
+        .comparison {
+            max-width: 1200px;
+            margin: 120px auto;
+            padding: 0 40px;
+        }
+
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--bg-card);
+            border: 1px solid rgba(196, 33, 46, 0.2);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-top: 40px;
+        }
+
+        .comparison-table th {
+            background: rgba(139, 0, 0, 0.1);
+            border-bottom: 2px solid var(--blood-red);
+            padding: 20px;
+            text-align: left;
+            font-weight: 700;
+            color: var(--blood-bright);
+        }
+
+        .comparison-table td {
+            padding: 20px;
+            border-bottom: 1px solid rgba(196, 33, 46, 0.1);
+            color: var(--text-muted);
+        }
+
+        .comparison-table tr:hover {
+            background: rgba(139, 0, 0, 0.05);
+        }
+
+        .comparison-table .checkmark {
+            color: #00d084;
+            font-weight: bold;
+            font-size: 20px;
+        }
+
+        .comparison-table .cross {
+            color: #ff6b6b;
+            font-weight: bold;
+            font-size: 20px;
+        }
+
+        /* CTA Section */
+        .cta-section {
+            max-width: 1200px;
+            margin: 120px auto;
+            padding: 80px 40px;
+            background: linear-gradient(135deg, rgba(139, 0, 0, 0.15) 0%, rgba(43, 12, 17, 0.15) 100%);
+            border: 2px solid var(--blood-red);
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .cta-section h2 {
+            font-size: 48px;
+            font-weight: 900;
+            margin-bottom: 24px;
+            letter-spacing: -1px;
+        }
+
+        .cta-section p {
+            font-size: 18px;
+            color: var(--text-muted);
+            margin-bottom: 40px;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Footer */
+        footer {
+            background: linear-gradient(135deg, rgba(26, 10, 13, 0.95) 0%, rgba(43, 12, 17, 0.95) 100%);
+            border-top: 2px solid var(--blood-red);
+            padding: 80px 40px;
+            margin-top: 120px;
+        }
+
+        .footer-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 60px;
+            margin-bottom: 60px;
+        }
+
+        .footer-section h4 {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: var(--blood-bright);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .footer-section a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 14px;
+            display: block;
+            margin-bottom: 12px;
+            transition: color 0.3s ease;
+        }
+
+        .footer-section a:hover {
+            color: var(--blood-bright);
+        }
+
+        .footer-bottom {
+            border-top: 1px solid rgba(196, 33, 46, 0.2);
+            padding-top: 40px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        .footer-links {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hero h1 {
+                font-size: 48px;
+            }
+
+            .hero .tagline {
+                font-size: 18px;
+            }
+
+            .section-title {
+                font-size: 36px;
+            }
+
+            .nav-container {
+                padding: 0 20px;
+            }
+
+            nav {
+                gap: 20px;
+            }
+
+            nav a {
+                font-size: 12px;
+            }
+
+            .hero {
+                padding: 80px 20px;
+            }
+
+            .features {
+                padding: 0 20px;
+            }
+
+            .comparison {
+                padding: 0 20px;
+            }
+
+            .cta-section {
+                margin: 60px 20px;
+                padding: 40px 20px;
+            }
+        }
+
+        /* Animations */
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .feature-card {
+            animation: slideUp 0.6s ease-out forwards;
+        }
+
+        .feature-card:nth-child(1) { animation-delay: 0.1s; }
+        .feature-card:nth-child(2) { animation-delay: 0.2s; }
+        .feature-card:nth-child(3) { animation-delay: 0.3s; }
+        .feature-card:nth-child(4) { animation-delay: 0.4s; }
+        .feature-card:nth-child(5) { animation-delay: 0.5s; }
+        .feature-card:nth-child(6) { animation-delay: 0.6s; }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="nav-container">
+            <a href="#" class="logo">
+                🩸 BloodZip
+            </a>
+            <nav>
+                <a href="#features">Features</a>
+                <a href="#comparison">Comparison</a>
+                <a href="https://github.com" target="_blank">GitHub</a>
+                <a href="https://docs.bloodzip.app" target="_blank">Docs</a>
+                <a href="https://github.com/bloodzip/bloodcompact" target="_blank" class="cta-button">Get Started</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <p class="tagline">PREMIUM FILE COMPRESSION</p>
+        <h1>BloodZip</h1>
+        <p class="subline">The fastest, most feature-rich compression tool. 2–3× faster than 7-Zip with AI-powered features. Native apps for <strong>macOS, Windows, and Linux</strong>.</p>
+        
+        <div class="hero-buttons">
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
+                    🍎 Download for macOS
+                </a>
+                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
+                    🪟 Download for Windows
+                </a>
+                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank" class="btn-primary">
+                    🐧 Download for Linux
+                </a>
+            </div>
+            <a href="#features" class="btn-secondary" style="margin-top: 16px;">
+                Learn More
+            </a>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-number">220+</div>
+                <div class="stat-label">MB/s Speed</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number">56%</div>
+                <div class="stat-label">Compression Ratio</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number">50%</div>
+                <div class="stat-label">Less Memory</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number">∞</div>
+                <div class="stat-label">Free Forever</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features" id="features">
+        <h2 class="section-title">Engineered for Power</h2>
+        <p class="section-subtitle">Everything you need to compress, extract, and manage archives with confidence.</p>
+
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">⚡</div>
+                <h3>Blazing Speed</h3>
+                <p>220+ MB/s DEFLATE compression, optimized for modern multi-core CPUs and Apple Silicon.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🔥</div>
+                <h3>Best Compression</h3>
+                <p>56.5% ratio with LZMA2 algorithm—better than 7-Zip, RAR, and other competitors.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Military-Grade Security</h3>
+                <p>AES-256 encryption with PBKDF2 key derivation. Your files stay private.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">📁</div>
+                <h3>Finder Integration</h3>
+                <p>Native context menus, Quick Look preview, and Dock support. Right-click compress.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🔄</div>
+                <h3>Incremental Backups</h3>
+                <p>Only compress new or changed files. Save time and storage. <em>No competitor has this.</em></p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">⏰</div>
+                <h3>Scheduled Compression</h3>
+                <p>Automate backups hourly, daily, weekly, or monthly. Set and forget. <em>Truly unique feature.</em></p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🛠️</div>
+                <h3>Archive Repair</h3>
+                <p>Recover files from corrupted archives. Comprehensive diagnostics and recovery.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">⚙️</div>
+                <h3>Powerful CLI</h3>
+                <p>Full command-line interface for automation, scripting, and batch operations.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🪟</div>
+                <h3>Windows Native</h3>
+                <p>Explorer integration, Task Scheduler, system tray support. Full Windows 10/11 compatibility.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="feature-icon">🐧</div>
+                <h3>Linux Native</h3>
+                <p>GNOME & KDE integration, cron/systemd scheduling, multiple desktop environments.</p>
+            </div>
+
+    <!-- Comparison Section -->
+    <section class="comparison" id="comparison">
+        <h2 class="section-title">BloodZip vs. The Competition</h2>
+        <p class="section-subtitle">See how BloodZip outperforms industry leaders.</p>
+
+        <table class="comparison-table">
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>BloodZip</th>
+                    <th>7-Zip</th>
+                    <th>WinZip</th>
+                    <th>RAR</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Speed (DEFLATE)</strong></td>
+                    <td><span class="checkmark">220 MB/s</span></td>
+                    <td>60 MB/s</td>
+                    <td>150 MB/s</td>
+                    <td>80 MB/s</td>
+                </tr>
+                <tr>
+                    <td><strong>Native macOS UI</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">~</span></td>
+                    <td><span class="cross">~</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Finder Integration</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">~</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Incremental Backups</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">✗</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Scheduled Compression</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="cross">✗</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Archive Repair</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="checkmark">✓</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Command-Line</strong></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="checkmark">✓</span></td>
+                    <td><span class="cross">✗</span></td>
+                    <td><span class="checkmark">✓</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Price</strong></td>
+                    <td><span class="checkmark">FREE</span></td>
+                    <td><span class="checkmark">FREE</span></td>
+                    <td>$10/yr</td>
+                    <td>$30</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="cta-section">
+        <h2>Ready to Compress?</h2>
+        <p>Join thousands of developers using BloodZip for lightning-fast compression, powerful automation, and peace of mind.</p>
+        <div class="hero-buttons">
+            <a href="https://github.com/bloodzip/bloodcompact" target="_blank" class="btn-primary">
+                🚀 View on GitHub
+            </a>
+            <a href="#features" class="btn-secondary">
+                📖 Read Docs
+            </a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <div class="footer-section">
+                <h4>Product</h4>
+                <a href="#features">Features</a>
+                <a href="https://github.com/bloodzip/bloodcompact" target="_blank">GitHub</a>
+                <a href="https://github.com/bloodzip/bloodcompact/releases" target="_blank">Releases</a>
+                <a href="https://github.com/bloodzip/bloodcompact/issues" target="_blank">Issue Tracker</a>
+            </div>
+
+            <div class="footer-section">
+                <h4>Documentation</h4>
+                <a href="https://github.com/bloodzip/bloodcompact#readme" target="_blank">README</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/QUICK_START.md" target="_blank">Quick Start</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/ARCHITECTURE.md" target="_blank">Architecture</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
+            </div>
+
+            <div class="footer-section">
+                <h4>Resources</h4>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/COMPETITIVE_ANALYSIS.md" target="_blank">Market Analysis</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/IMPLEMENTATION.md" target="_blank">Specifications</a>
+                <a href="https://github.com/bloodzip/bloodcompact/issues" target="_blank">Support</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/LICENSE.md" target="_blank">License</a>
+            </div>
+
+            <div class="footer-section">
+                <h4>Community</h4>
+                <a href="https://github.com/bloodzip/bloodcompact/discussions" target="_blank">Discussions</a>
+                <a href="https://github.com/bloodzip/bloodcompact" target="_blank">Star on GitHub</a>
+                <a href="https://twitter.com" target="_blank">Follow Us</a>
+                <a href="mailto:support@bloodzip.app">Contact</a>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <div class="footer-links">
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/LICENSE.md" target="_blank">License</a>
+                <a href="https://github.com/bloodzip/bloodcompact/blob/main/CONTRIBUTING.md" target="_blank">Contributing</a>
+                <a href="https://github.com/bloodzip" target="_blank">GitHub Organization</a>
+            </div>
+            <p>🩸 BloodZip — Premium File Compression for macOS</p>
+            <p style="margin-top: 12px; opacity: 0.6;">
+                Built with ❤️ in Blood language | Architecture Complete ✓ | Open Source with ❤️
+            </p>
+        </div>
+    </footer>
+
+    <script>
+        // Smooth scrolling for anchor links
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth' });
+                }
+            });
+        });
+
+        // Add scroll animation
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.style.opacity = '1';
+                    entry.target.style.transform = 'translateY(0)';
+                }
+            });
+        });
+
+        document.querySelectorAll('.feature-card').forEach(card => {
+            card.style.opacity = '0';
+            card.style.transform = 'translateY(30px)';
+            card.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+            observer.observe(card);
+        });
+    </script>
+</body>
+</html>

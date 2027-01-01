@@ -1,5 +1,6 @@
-/// BloodZip native macOS UI
-/// Beautiful Cocoa interface with Finder integration and drag-and-drop
+/// BloodZip Cross-Platform UI
+/// Platform-agnostic UI state and logic
+/// Actual rendering handled by Tauri + React on all platforms
 namespace bloodzip.ui
 
 @derive(Copy, Eq, Show)
