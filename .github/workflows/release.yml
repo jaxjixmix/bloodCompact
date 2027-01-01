@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build ${{ matrix.asset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: bloodzip-linux-x86_64
+          - os: ubuntu-24.04-arm
+            asset: bloodzip-linux-arm64
+          - os: macos-latest
+            asset: bloodzip-macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood 0.0.30
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.30
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Clang (Linux)
+        if: runner.os == 'Linux'
+        run: command -v clang || (sudo apt-get update && sudo apt-get install -y clang)
+
+      - name: Test
+        working-directory: lib
+        run: blood test
+
+      - name: Build (release)
+        working-directory: lib
+        run: blood build --release bloodzip.main -o bloodzip
+
+      - name: Smoke test (ZIP interop)
+        run: sh scripts/smoke.sh lib/bloodzip
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp lib/bloodzip "dist/${{ matrix.asset }}"
+          chmod +x "dist/${{ matrix.asset }}"
+          tar -C dist -czf "dist/${{ matrix.asset }}.tar.gz" "${{ matrix.asset }}"
+          python3 - <<'PY'
+          import hashlib, pathlib
+          for p in sorted(pathlib.Path("dist").glob("*.tar.gz")):
+              h = hashlib.sha256(p.read_bytes()).hexdigest()
+              (p.parent / (p.name + ".sha256")).write_text(f"{h}  {p.name}\n")
+          PY
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            dist/${{ matrix.asset }}.tar.gz
+            dist/${{ matrix.asset }}.tar.gz.sha256
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          ls -l dist
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" dist/* --title "BloodZip $tag" --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi

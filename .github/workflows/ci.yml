@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: check + test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: lib
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood 0.0.30
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.30
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Clang (Linux)
+        if: runner.os == 'Linux'
+        run: command -v clang || (sudo apt-get update && sudo apt-get install -y clang)
+
+      - name: Check
+        run: blood check
+
+      - name: Test
+        run: blood test
+
+      - name: Lint
+        run: blood lint
+
+      - name: Build (release)
+        run: blood build --release bloodzip.main -o bloodzip
+
+      - name: Smoke test (ZIP interop)
+        working-directory: .
+        run: sh scripts/smoke.sh lib/bloodzip

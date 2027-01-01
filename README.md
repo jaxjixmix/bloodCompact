@@ -52,6 +52,20 @@ Archives written by BloodZip pass system `unzip -t`; archives written by system
 `zip` are listed, tested and extracted by BloodZip. Parallel streams are
 ordinary DEFLATE — one member, one stream — so every inflater reads them.
 
+### CI and releases
+
+- [`ci.yml`](.github/workflows/ci.yml): on pushes to `main` and PRs, runs
+  `blood check`, `blood test`, `blood lint`, a release build and the ZIP-interop
+  smoke test (`scripts/smoke.sh`) on Ubuntu and macOS.
+- [`release.yml`](.github/workflows/release.yml): on a `v*` tag (or manual
+  dispatch for build-only), builds `${asset}` binaries for
+  `linux-x86_64`, `linux-arm64` and `macos-arm64`, verifies them with the smoke
+  test, and attaches `.tar.gz` + `.sha256` to the GitHub Release. Cut a release:
+
+  ```sh
+  git tag v0.2.0 && git push <remote> v0.2.0
+  ```
+
 ## Measured performance
 
 Apple M2, 8 cores, 30 MB text + 30 MB binary corpora. Full tables, method and
