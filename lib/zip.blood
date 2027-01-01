@@ -77,79 +77,118 @@ pub fn Method.name(m: Method) -> str {
 /// `level` is 0..=9: 0 stores every member, 1..=9 compresses with DEFLATE at
 /// that level. Members that do not shrink (already-compressed or random data)
 /// are stored instead, per entry, so compression never inflates them.
+/// Single-threaded; see `create_parallel` for the multi-core version.
 pub fn create(entries: Vec<Entry>, level: u8) -> Vec<u8> fails { ZipError } {
-    if entries.len() > MAX_ENTRIES {
-        fail .TooLarge
-    }
-    let lvl = if level > 9u8 { 9u8 } else { level }
+    prepare(entries)?
+    let lvl = clamp_level(level)
     let count = entries.len().to_u16()
     let out: Vec<u8> = Vec.with_capacity<u8>(1024)
     let central: Vec<u8> = Vec.with_capacity<u8>(entries.len() * 64u64)
-
     for e in entries {
-        let name_bytes = std.bytes.of_str(e.name)
-        if name_bytes.len() == 0 {
-            fail .Unsupported
-        }
-        if name_bytes.len() > 65535 {
-            fail .TooLarge
-        }
-        if out.len() > MAX_U32 {
-            fail .TooLarge
-        }
-        let offset = out.len()
-        let uncomp_len = e.data.len()
-        if uncomp_len > MAX_U32 {
-            fail .TooLarge
-        }
-        let crc = crc32(e.data)
-
         let compressed: Vec<u8> =
             if lvl == 0u8 { Vec.new<u8>() } else { std.compress.deflate.deflate_level(e.data, lvl) }
-        let use_deflate = lvl > 0u8 && compressed.len() < uncomp_len
-        let method = if use_deflate { Method.Deflated } else { Method.Stored }
-        let payload_len = if use_deflate { compressed.len() } else { uncomp_len }
+        add_member(mut out, mut central, e, compressed, crc32(e.data))?
+    }
+    finish_archive(move out, central, count)?
+}
 
-        // Local file header (30 bytes) + name + payload.
-        out.push_u32_le(SIG_LOCAL)
-        out.push_u16_le(VERSION_NEEDED)
-        out.push_u16_le(FLAG_UTF8)
-        out.push_u16_le(method.code())
-        out.push_u16_le(DOS_TIME_DEFAULT)
-        out.push_u16_le(DOS_DATE_DEFAULT)
-        out.push_u32_le(crc)
-        out.push_u32_le(payload_len.to_u32())
-        out.push_u32_le(uncomp_len.to_u32())
-        out.push_u16_le(name_bytes.len().to_u16())
-        out.push_u16_le(0)
-        out.push_bytes(name_bytes)
-        if use_deflate {
-            out.push_bytes(compressed)
+/// Same as `create`, but each member's DEFLATE stream is compressed in
+/// parallel over `chunk_size` byte chunks and stitched back into one stream
+/// (see `deflate_parallel_crc`; `chunk_size == 0` uses 2 MiB). Chunk CRCs are
+/// computed on the pool and joined with crc32_combine.
+pub fn create_parallel(entries: Vec<Entry>, level: u8, chunk_size: u64) -> Vec<u8> needs { std.tasks.Tasks } fails { ZipError } {
+    prepare(entries)?
+    let lvl = clamp_level(level)
+    let count = entries.len().to_u16()
+    let out: Vec<u8> = Vec.with_capacity<u8>(1024)
+    let central: Vec<u8> = Vec.with_capacity<u8>(entries.len() * 64u64)
+    for e in entries {
+        if lvl == 0u8 {
+            add_member(mut out, mut central, e, Vec.new<u8>(), crc32(e.data))?
         } else {
-            out.push_bytes(e.data)
+            let r = deflate_parallel_crc(e.data, lvl, chunk_size)?
+            add_member(mut out, mut central, e, r.data, r.crc32)?
         }
+    }
+    finish_archive(move out, central, count)?
+}
 
-        // Matching central directory record (46 bytes) + name.
-        central.push_u32_le(SIG_CENTRAL)
-        central.push_u16_le(VERSION_MADE_BY)
-        central.push_u16_le(VERSION_NEEDED)
-        central.push_u16_le(FLAG_UTF8)
-        central.push_u16_le(method.code())
-        central.push_u16_le(DOS_TIME_DEFAULT)
-        central.push_u16_le(DOS_DATE_DEFAULT)
-        central.push_u32_le(crc)
-        central.push_u32_le(payload_len.to_u32())
-        central.push_u32_le(uncomp_len.to_u32())
-        central.push_u16_le(name_bytes.len().to_u16())
-        central.push_u16_le(0)
-        central.push_u16_le(0)
-        central.push_u16_le(0)
-        central.push_u16_le(0)
-        central.push_u32_le(EXT_ATTR_FILE)
-        central.push_u32_le(offset.to_u32())
-        central.push_bytes(name_bytes)
+priv fn prepare(entries: Vec<Entry>) -> () fails { ZipError } {
+    if entries.len() > MAX_ENTRIES {
+        fail .TooLarge
+    }
+    ()
+}
+
+priv fn clamp_level(level: u8) -> u8 {
+    if level > 9u8 { 9u8 } else { level }
+}
+
+/// Append one member: local header + payload, and its central directory record.
+/// `compressed` is a raw DEFLATE stream at the requested level, or empty when
+/// none was produced; a member that does not shrink is stored instead.
+priv fn add_member(mut out: Vec<u8>, mut central: Vec<u8>, e: Entry, compressed: Vec<u8>, crc: u32) -> () fails { ZipError } {
+    let name_bytes = std.bytes.of_str(e.name)
+    if name_bytes.len() == 0 {
+        fail .Unsupported
+    }
+    if name_bytes.len() > 65535 {
+        fail .TooLarge
+    }
+    if out.len() > MAX_U32 {
+        fail .TooLarge
+    }
+    let offset = out.len()
+    let uncomp_len = e.data.len()
+    if uncomp_len > MAX_U32 {
+        fail .TooLarge
+    }
+    let use_deflate = compressed.len() > 0u64 && compressed.len() < uncomp_len
+    let method = if use_deflate { Method.Deflated } else { Method.Stored }
+    let payload_len = if use_deflate { compressed.len() } else { uncomp_len }
+
+    // Local file header (30 bytes) + name + payload.
+    out.push_u32_le(SIG_LOCAL)
+    out.push_u16_le(VERSION_NEEDED)
+    out.push_u16_le(FLAG_UTF8)
+    out.push_u16_le(method.code())
+    out.push_u16_le(DOS_TIME_DEFAULT)
+    out.push_u16_le(DOS_DATE_DEFAULT)
+    out.push_u32_le(crc)
+    out.push_u32_le(payload_len.to_u32())
+    out.push_u32_le(uncomp_len.to_u32())
+    out.push_u16_le(name_bytes.len().to_u16())
+    out.push_u16_le(0)
+    out.push_bytes(name_bytes)
+    if use_deflate {
+        out.push_bytes(compressed)
+    } else {
+        out.push_bytes(e.data)
     }
 
+    // Matching central directory record (46 bytes) + name.
+    central.push_u32_le(SIG_CENTRAL)
+    central.push_u16_le(VERSION_MADE_BY)
+    central.push_u16_le(VERSION_NEEDED)
+    central.push_u16_le(FLAG_UTF8)
+    central.push_u16_le(method.code())
+    central.push_u16_le(DOS_TIME_DEFAULT)
+    central.push_u16_le(DOS_DATE_DEFAULT)
+    central.push_u32_le(crc)
+    central.push_u32_le(payload_len.to_u32())
+    central.push_u32_le(uncomp_len.to_u32())
+    central.push_u16_le(name_bytes.len().to_u16())
+    central.push_u16_le(0)
+    central.push_u16_le(0)
+    central.push_u16_le(0)
+    central.push_u16_le(0)
+    central.push_u32_le(EXT_ATTR_FILE)
+    central.push_u32_le(offset.to_u32())
+    central.push_bytes(name_bytes)
+    ()
+}
+
+priv fn finish_archive(move out: Vec<u8>, central: Vec<u8>, count: u16) -> Vec<u8> fails { ZipError } {
     let cd_offset = out.len()
     let cd_size = central.len()
     if cd_offset > MAX_U32 || cd_size > MAX_U32 {

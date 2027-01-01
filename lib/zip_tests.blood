@@ -194,3 +194,110 @@ test "archive path helpers" {
     assert !safe_name("C:evil")
     assert !safe_name("")
 }
+
+priv fn sample(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(n)
+    let i: u64 = 0
+    while out.len() < n {
+        out.push_bytes("the quick brown fox jumps over the lazy dog ")
+        out.push_byte(97u8 + (i % 26u64).to_u8())
+        out.push_byte(10u8)
+        i = i + 1u64
+    }
+    out
+}
+
+test "scan_final_block and sync flush" {
+    let one = b("abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc")
+    let s1 = std.compress.deflate.deflate_level(one, 6)
+    let scan = scan_final_block(s1)?
+    assert scan.header_bit == 0u64
+    assert scan.end_bit > 3u64
+    assert scan.end_bit <= s1.len() * 8u64
+
+    // Stitching two independent streams yields one valid deflate stream.
+    let seg = deflate_sync_flush(s1)?
+    let joined = seg.clone()
+    joined.push_bytes(s1)
+    let out = std.compress.deflate.inflate_raw(joined, 256u64)?
+    let expected = one.clone()
+    expected.push_bytes(one)
+    assert out == expected
+
+    // Fixed block (tiny literal), stored blocks (noise), dynamic blocks (text).
+    let tiny = std.compress.deflate.deflate_level(b("hi"), 6)
+    assert scan_final_block(tiny)?.end_bit > 0u64
+    let rnd = noise(70_000)
+    let zr = std.compress.deflate.deflate_level(rnd, 6)
+    let sr = scan_final_block(zr)?
+    assert sr.end_bit <= zr.len() * 8u64
+    let segr = deflate_sync_flush(zr)?
+    let joined_r = segr.clone()
+    joined_r.push_bytes(zr)
+    let outr = std.compress.deflate.inflate_raw(joined_r, rnd.len() * 2u64 + 8u64)?
+    let expect_r = rnd.clone()
+    expect_r.push_bytes(rnd)
+    assert outr == expect_r
+}
+
+test "parallel deflate round trips" {
+    provide { std.tasks.PoolTasks } {
+        let data = sample(300_000)
+        let z = deflate_parallel_crc(data, 6, 32_768)?.data
+        assert z.len() < data.len()
+        assert std.compress.deflate.inflate_raw(z, data.len() + 1u64)? == data
+
+        // Many small chunks => many stitches.
+        let z3 = deflate_parallel_crc(data, 6, 4096)?.data
+        assert std.compress.deflate.inflate_raw(z3, data.len() + 1u64)? == data
+
+        // Incompressible data: stored blocks; every chunk must survive.
+        let rnd = noise(100_000)
+        let zr = deflate_parallel_crc(rnd, 6, 16_384)?.data
+        assert std.compress.deflate.inflate_raw(zr, rnd.len() + 1u64)? == rnd
+
+        // Auto chunk (0) and single-chunk fallback.
+        let za = deflate_parallel_crc(data, 6, 0)?.data
+        assert std.compress.deflate.inflate_raw(za, data.len() + 1u64)? == data
+        let zs = deflate_parallel_crc(b("small input"), 6, 0)?.data
+        assert std.compress.deflate.inflate_raw(zs, 64u64)? == b("small input")
+    }
+}
+
+test "parallel archive round trips" {
+    provide { std.tasks.PoolTasks } {
+        let data = sample(200_000)
+        let entries: Vec<Entry> = Vec.new<Entry>()
+        entries.push(Entry { name: "sample.txt", data: data.clone() })
+        entries.push(Entry { name: "small.txt", data: b("tiny") })
+        let zip = create_parallel(entries, 6, 32_768)?
+        assert list(zip)?.len() == 2
+        assert extract(zip, "sample.txt")? == data
+        assert extract(zip, "small.txt")? == b("tiny")
+        assert verify(zip)? == 2
+        // auto chunk (0) and level 0 with parallel
+        let entries2: Vec<Entry> = Vec.new<Entry>()
+        entries2.push(Entry { name: "s.txt", data: data.clone() })
+        let z0 = create_parallel(entries2, 0, 0)?
+        assert extract(z0, "s.txt")? == data
+    }
+}
+
+test "crc32 combine matches whole-buffer crc" {
+    let a = b("1234")
+    let c = b("56789")
+    assert crc32_combine(crc32(a), crc32(c), c.len()) == 0xCBF43926
+    assert crc32_combine(crc32(b("")), crc32(b("123456789")), 9u64) == 0xCBF43926
+    assert crc32_combine(crc32(b("123456789")), crc32(b("")), 0u64) == 0xCBF43926
+    let p1 = b("The quick ")
+    let p2 = b("brown fox jumps over the lazy dog")
+    assert crc32_combine(crc32(p1), crc32(p2), p2.len()) == 0x414FA339
+
+    // Three parts, including a multi-byte CRC32 update split.
+    let all = b("abcdefghijklmnopqrstuvwxyz0123456789")
+    let x = b("abcdefgh")
+    let y = b("ijklmnopqrst")
+    let z = b("uvwxyz0123456789")
+    let cxy = crc32_combine(crc32(x), crc32(y), y.len())
+    assert crc32_combine(cxy, crc32(z), z.len()) == crc32(all)
+}

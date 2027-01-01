@@ -1,0 +1,392 @@
+/// Parallel DEFLATE for BloodZip: split a raw DEFLATE stream into independent
+/// chunk streams (compressed in parallel) and stitch them into one valid stream.
+///
+/// DEFLATE (RFC 1951) is a sequence of blocks; only the last block has BFINAL=1.
+/// Each chunk is compressed into a complete stream, its final block's BFINAL bit
+/// is cleared, and an empty stored block (a zlib-style sync flush: 0x00 0x00 0xFF 0xFF)
+/// is appended so the next chunk's stream follows at a byte boundary. One inflate
+/// reads the concatenation. Finding that BFINAL bit needs a block walk — the
+/// decoder side here only tracks bit positions and skips literals/matches, using
+/// a 9-bit Huffman lookup table and a buffered bit reader.
+namespace bloodzip
+
+/// Bit offset of the final block's header and of the end of its data.
+@derive(Copy, Eq, Show)
+pub struct DeflateFinalBlock {
+    pub header_bit: u64,
+    pub end_bit: u64,
+}
+
+const PRIM_BITS: u64 = 9
+const PRIM_SIZE: u64 = 512
+const PRIM_MASK: u64 = 511
+
+/// Canonical Huffman table with a 9-bit primary lookup. `prim[(first 9 stream
+/// bits)]` is `(len << 16) | symbol` for codes of length <= 9; 0 means the code
+/// is longer and needs the slow path (counts/first_code/first_index/symbols).
+struct HuffFast {
+    prim: [u32; 512],
+    counts: [u16; 16],
+    first_code: [u64; 16],
+    first_index: [u64; 16],
+    symbols: [u16; 320],
+}
+
+/// LSB-first buffered bit reader. `pos` (bits consumed) = at * 8 - nbits.
+@derive(Copy)
+struct BitRead {
+    input: [u8],
+    at: u64,
+    acc: u64,
+    nbits: u64,
+}
+
+@derive(Eq, Show)
+pub struct ParallelDeflate {
+    pub data: Vec<u8>,
+    pub crc32: u32,
+}
+
+struct ChunkPart {
+    crc: u32,
+    data: Vec<u8>,
+}
+
+const PARALLEL_CHUNK: u64 = 2_097_152
+
+/// Raw DEFLATE for `input` at `level`, split into chunks compressed and
+/// stitched in parallel, plus the CRC-32 of `input` (chunk CRCs joined with
+/// crc32_combine). Matches never cross chunk boundaries (pigz's trade-off).
+/// `chunk_size == 0` uses 2 MiB; inputs that fit one chunk use a plain stream.
+pub fn deflate_parallel_crc(input: [u8], level: u8, chunk_size: u64) -> ParallelDeflate needs { std.tasks.Tasks } fails { ZipError } {
+    let n = input.len()
+    let chunk = if chunk_size == 0u64 { PARALLEL_CHUNK } else { chunk_size }
+    if n == 0u64 || chunk >= n {
+        return ParallelDeflate { data: std.compress.deflate.deflate_level(input, level), crc32: crc32(input) }
+    }
+    let count = (n + chunk - 1u64) / chunk
+    let indices: Vec<u64> = Vec.with_capacity<u64>(count)
+    for i in 0..count {
+        indices.push(i)
+    }
+    let last = count - 1u64
+    // Compress, checksum and stitch each chunk inside the worker: the block
+    // walk is the expensive part of stitching, so it runs on the pool too.
+    let parts: Vec<Result<ChunkPart, ZipError>> = std.tasks.par_map(indices, { i =>
+        let start = i * chunk
+        let end = std.num.min<u64>(start + chunk, n)
+        let slice = input[start..end]
+        let c = std.compress.deflate.deflate_level(slice, level)
+        let cc = crc32(slice)
+        let seg: Result<Vec<u8>, ZipError> = if i == last { .Ok(c) } else { try { deflate_sync_flush(c)? } }
+        match seg {
+            .Ok(bytes) => .Ok(ChunkPart { crc: cc, data: bytes }),
+            .Err(e) => .Err(e),
+        }
+    })
+    let out: Vec<u8> = Vec.with_capacity<u8>(n / 2u64 + count * 5u64 + 64u64)
+    let crc: u32 = 0u32
+    let first: bool = true
+    let idx: u64 = 0
+    for p in move parts {
+        let part = p?
+        if first {
+            crc = part.crc
+            first = false
+        } else {
+            let clen = std.num.min<u64>(chunk, n - idx * chunk)
+            crc = crc32_combine(crc, part.crc, clen)
+        }
+        out.push_bytes(part.data)
+        idx = idx + 1u64
+    }
+    ParallelDeflate { data: out, crc32: crc }
+}
+
+/// Turn a finished raw DEFLATE stream into a non-final segment that another
+/// stream can follow: clear BFINAL on its last block and append an empty stored
+/// block (sync flush). The result is not a complete stream on its own.
+pub fn deflate_sync_flush(input: [u8]) -> Vec<u8> fails { ZipError } {
+    let scan = scan_final_block(input)?
+    let out: Vec<u8> = Vec.with_capacity<u8>(input.len() + 6u64)
+    out.push_bytes(input)
+    let byte = scan.header_bit >> 3
+    let shift = (scan.header_bit & 7u64).to_u8()
+    let mask = 1u8 << shift
+    let view = out.view_of_mut()
+    view[byte] = view[byte] ^ mask
+    // Header bits (0,0,0) go into the zero padding after the final block;
+    // when too little padding remains, one zero byte carries them.
+    let rem = scan.end_bit & 7u64
+    if rem == 0u64 || (8u64 - rem) < 3u64 {
+        out.push_byte(0u8)
+    }
+    out.push_byte(0u8)
+    out.push_byte(0u8)
+    out.push_byte(0xFFu8)
+    out.push_byte(0xFFu8)
+    out
+}
+
+/// Walk every block of a finished raw DEFLATE stream and report where the last
+/// block starts and ends (in bits from the start of `input`).
+pub fn scan_final_block(input: [u8]) -> DeflateFinalBlock fails { ZipError } {
+    let br = BitRead { input: input, at: 0, acc: 0, nbits: 0 }
+    loop {
+        br_refill(mut br)
+        let header_bit = br_pos(br)
+        let header = br_bits(mut br, 3u64)?
+        let bfinal = header & 1u64
+        let btype = header >> 1
+        if btype == 0u64 {
+            let rem = br_pos(br) & 7u64
+            if rem != 0u64 {
+                let _ = br_bits(mut br, 8u64 - rem)?
+            }
+            let len = br_bits(mut br, 16u64)?
+            let nlen = br_bits(mut br, 16u64)?
+            if (len ^ 0xFFFFu64) != nlen {
+                fail .Corrupt
+            }
+            let next = (br_pos(br) >> 3) + len
+            if next > input.len() {
+                fail .Corrupt
+            }
+            br.at = next
+            br.acc = 0
+            br.nbits = 0
+        } else if btype == 1u64 {
+            let (lit, dist) = fixed_tables()?
+            walk_huffman(mut br, lit, dist)?
+        } else if btype == 2u64 {
+            let (lit, dist) = dynamic_tables(mut br)?
+            walk_huffman(mut br, lit, dist)?
+        } else {
+            fail .Corrupt
+        }
+        if bfinal == 1u64 {
+            return DeflateFinalBlock { header_bit: header_bit, end_bit: br_pos(br) }
+        }
+    }
+}
+
+priv fn walk_huffman(mut br: BitRead, lit: HuffFast, dist: HuffFast) -> () fails { ZipError } {
+    loop {
+        let sym = br_decode(mut br, lit)?
+        if sym < 256u64 {
+            continue
+        }
+        if sym == 256u64 {
+            return ()
+        }
+        if sym > 285u64 {
+            fail .Corrupt
+        }
+        let li = sym - 257u64
+        let lextra = std.compress.deflate.LENGTH_EXTRA[li].to_u64()
+        let _len = br_bits(mut br, lextra)?
+        let dsym = br_decode(mut br, dist)?
+        if dsym > 29u64 {
+            fail .Corrupt
+        }
+        let dextra = std.compress.deflate.DIST_EXTRA[dsym].to_u64()
+        let _d = br_bits(mut br, dextra)?
+    }
+}
+
+priv fn fixed_tables() -> (HuffFast, HuffFast) fails { ZipError } {
+    let lit = [0u8; 288]
+    for i in 0..=143u64 {
+        lit[i] = 8u8
+    }
+    for i in 144..=255u64 {
+        lit[i] = 9u8
+    }
+    for i in 256..=279u64 {
+        lit[i] = 7u8
+    }
+    for i in 280..=287u64 {
+        lit[i] = 8u8
+    }
+    let dist = [0u8; 32]
+    for i in 0..32u64 {
+        dist[i] = 5u8
+    }
+    (huff_build(lit, 288u64)?, huff_build(dist, 32u64)?)
+}
+
+priv fn dynamic_tables(mut br: BitRead) -> (HuffFast, HuffFast) fails { ZipError } {
+    let hlit = br_bits(mut br, 5u64)? + 257u64
+    let hdist = br_bits(mut br, 5u64)? + 1u64
+    let hclen = br_bits(mut br, 4u64)? + 4u64
+    if hlit > 286u64 || hdist > 32u64 || hclen > 19u64 {
+        fail .Corrupt
+    }
+    let cl = [0u8; 19]
+    for i in 0..hclen {
+        let idx = std.compress.deflate.CL_ORDER[i].to_u64()
+        cl[idx] = br_bits(mut br, 3u64)?.to_u8()
+    }
+    let clt = huff_build(cl, 19u64)?
+    let total = hlit + hdist
+    let lengths = [0u8; 320]
+    let idx: u64 = 0
+    while idx < total {
+        let sym = br_decode(mut br, clt)?
+        if sym <= 15u64 {
+            lengths[idx] = sym.to_u8()
+            idx = idx + 1u64
+        } else if sym == 16u64 {
+            if idx == 0u64 {
+                fail .Corrupt
+            }
+            let prev = lengths[idx - 1u64]
+            let rep = br_bits(mut br, 2u64)? + 3u64
+            if idx + rep > total {
+                fail .Corrupt
+            }
+            for _ in 0..rep {
+                lengths[idx] = prev
+                idx = idx + 1u64
+            }
+        } else if sym == 17u64 {
+            let rep = br_bits(mut br, 3u64)? + 3u64
+            if idx + rep > total {
+                fail .Corrupt
+            }
+            idx = idx + rep
+        } else if sym == 18u64 {
+            let rep = br_bits(mut br, 7u64)? + 11u64
+            if idx + rep > total {
+                fail .Corrupt
+            }
+            idx = idx + rep
+        } else {
+            fail .Corrupt
+        }
+    }
+    (huff_build(lengths[0..hlit], hlit)?, huff_build(lengths[hlit..(hlit + hdist)], hdist)?)
+}
+
+/// Canonical Huffman table: counts per code length, first code and first
+/// symbol index per length, symbols ordered by (length, symbol), plus the
+/// stream-order 9-bit lookup table for codes up to PRIM_BITS long.
+priv fn huff_build(lengths: [u8], n: u64) -> HuffFast fails { ZipError } {
+    let t = HuffFast {
+        prim: [0u32; 512],
+        counts: [0u16; 16],
+        first_code: [0u64; 16],
+        first_index: [0u64; 16],
+        symbols: [0u16; 320],
+    }
+    if n > 320u64 {
+        fail .Corrupt
+    }
+    for i in 0..n {
+        let l = lengths[i].to_u64()
+        if l > 15u64 {
+            fail .Corrupt
+        }
+        t.counts[l] = t.counts[l] + 1u16
+    }
+    let code: u64 = 0
+    let index: u64 = 0
+    for len in 1..=15u64 {
+        code = code << 1
+        t.first_code[len] = code
+        t.first_index[len] = index
+        let cnt = t.counts[len].to_u64()
+        code = code + cnt
+        index = index + cnt
+    }
+    let next = t.first_index
+    for sym in 0..n {
+        let l = lengths[sym].to_u64()
+        if l != 0u64 {
+            let at = next[l]
+            t.symbols[at] = sym.to_u16()
+            next[l] = at + 1u64
+        }
+    }
+    // Primary lookup: fill every 9-bit window whose prefix is this code.
+    for len in 1..=PRIM_BITS {
+        let cnt = t.counts[len].to_u64()
+        if cnt == 0u64 {
+            continue
+        }
+        let fill = 1u64 << (PRIM_BITS - len)
+        for k in 0..cnt {
+            let sym = t.symbols[t.first_index[len] + k].to_u64()
+            let c = t.first_code[len] + k
+            let base = reverse_bits(c, len)
+            let entry = ((len << 16) | sym).to_u32()
+            for j in 0..fill {
+                t.prim[base | (j << len)] = entry
+            }
+        }
+    }
+    t
+}
+
+priv fn reverse_bits(code: u64, len: u64) -> u64 {
+    let r: u64 = 0
+    for i in 0..len {
+        r = (r << 1) | ((code >> i) & 1u64)
+    }
+    r
+}
+
+/// Decode one canonical Huffman code: 9-bit table for short codes, the
+/// canonical walk for longer ones.
+priv fn br_decode(mut br: BitRead, t: HuffFast) -> u64 fails { ZipError } {
+    br_refill(mut br)
+    let e = t.prim[br.acc & PRIM_MASK]
+    if e != 0u32 {
+        let sym = (e & 0xFFFFu32).to_u64()
+        let len = (e >> 16).to_u64()
+        br.acc = br.acc >> len
+        br.nbits = br.nbits - len
+        return sym
+    }
+    let code: u64 = 0
+    for len in 1..=15u64 {
+        let bit = (br.acc >> (len - 1u64)) & 1u64
+        code = (code << 1) | bit
+        let fc = t.first_code[len]
+        let cnt = t.counts[len].to_u64()
+        if code >= fc && code < fc + cnt {
+            let at = t.first_index[len] + (code - fc)
+            let sym = t.symbols[at].to_u64()
+            br.acc = br.acc >> len
+            br.nbits = br.nbits - len
+            return sym
+        }
+    }
+    fail .Corrupt
+}
+
+/// Bits consumed so far.
+priv fn br_pos(br: BitRead) -> u64 {
+    br.at * 8u64 - br.nbits
+}
+
+/// Fill `acc` up to a full word (at most 64 bits) from the input.
+priv fn br_refill(mut br: BitRead) {
+    while br.nbits <= 56u64 && br.at < br.input.len() {
+        br.acc = br.acc | (br.input[br.at].to_u64() << br.nbits)
+        br.at = br.at + 1u64
+        br.nbits = br.nbits + 8u64
+    }
+}
+
+/// Read `n` bits (n <= 16) LSB-first.
+priv fn br_bits(mut br: BitRead, n: u64) -> u64 fails { ZipError } {
+    br_refill(mut br)
+    if br.nbits < n {
+        fail .Corrupt
+    }
+    let v = if n == 0u64 { 0u64 } else { br.acc & ((1u64 << n) - 1u64) }
+    br.acc = br.acc >> n
+    br.nbits = br.nbits - n
+    v
+}

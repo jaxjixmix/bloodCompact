@@ -3,9 +3,8 @@
 > **Status:** Measured on real hardware (Jan 2026). Replaces the earlier
 > aspirational numbers ("220 MB/s", "56.5% ratio") that were never run.
 >
-> BloodZip 0.1.0 (`lib/`) is now a real ZIP library and CLI written in Blood:
-> its rows come from `bloodzip bench`. Rows tagged "BloodZip target" are
-> libdeflate, the engine a future BloodZip DEFLATE backend could bind to.
+> BloodZip 0.2.0 (`lib/`) is a real ZIP library and CLI written in Blood:
+> its rows come from `bloodzip bench`.
 
 ## Environment
 
@@ -66,33 +65,57 @@ Reproduce: `python3 benchmarks/bench.py` (script is in this repo).
 ## BloodZip library (this repo, pure Blood)
 
 `lib/` is a working ZIP implementation in Blood 0.0.30: writer and reader,
-IEEE CRC-32, stored + DEFLATE members via `std.compress.deflate`, and a CLI
-(`zip`, `unzip`, `list`, `test`, `bench`). Release build, single-threaded,
-measured with `bloodzip bench -l N` on the same corpora:
+IEEE CRC-32 (slicing-by-8, combinable across chunks), stored + DEFLATE members
+via `std.compress.deflate`, block-parallel compression (`deflate.blood`), and a
+CLI (`zip`, `unzip`, `list`, `test`, `bench`). Release build, measured with
+`bloodzip bench -l N` on the same corpora (medians over repeated runs).
+
+Parallel mode splits each member into 2 MiB chunks, compresses each into a
+complete raw DEFLATE stream on the task pool (plus its CRC-32), clears the
+final block's BFINAL bit and appends an empty stored block (sync flush), so
+the chunk streams stitch into one valid ZIP-compatible deflate stream. Chunk
+CRCs are joined with `crc32_combine`; one inflate reads the whole member.
 
 | Engine | Level | Text MB/s | Binary MB/s | Text ratio | Binary ratio | Verify text / bin MB/s |
 |---|---:|---:|---:|---:|---:|---:|
-| BloodZip 0.1.0 | 1 | 218 | 204 | 23.9% | 39.0% | 329 / 291 |
-| BloodZip 0.1.0 | 6 | 125 | 125 | 20.4% | 34.8% | 310 / 300 |
-| BloodZip 0.1.0 | 9 | 78 | 72 | 19.7% | 34.1% | 326 / 309 |
+| BloodZip 0.2.0, 8 workers | 1 | 857 | 652 | 23.9% | 39.0% | ~810 / ~680 |
+| BloodZip 0.2.0, 8 workers | 6 | 555 | 468 | 20.4% | 34.9% | ~880 / ~770 |
+| BloodZip 0.2.0, 8 workers | 9 | 344 | 283 | 19.7% | 34.1% | ~680 / ~710 |
+| BloodZip 0.2.0, 1 core | 1 | 352 | 333 | 23.9% | 39.0% | — |
+| BloodZip 0.2.0, 1 core | 6 | 166 | 163 | 20.4% | 34.9% | — |
+| BloodZip 0.2.0, 1 core | 9 | 79 | 75 | 19.7% | 34.1% | — |
 
-Random 10 MB (incompressible): stored as-is, 370 MB/s compress, 100% ratio.
+Random 10 MB (incompressible): stored as-is, 100% ratio, 2000 MB/s parallel.
 "Verify" is our decompression path: inflate + CRC-32 check.
 
-At level 6 on the same corpora (text / binary):
+Chunked compression costs a little ratio on some inputs (cross-chunk matches
+are lost, as with pigz): text stays 20.4%, binary 34.8% → 34.9%.
+
+How it compares (text / binary, MB/s and ratio):
 
 | Engine | Compress MB/s | Ratio |
 |---|---:|---:|
-| **BloodZip 0.1.0** | **125 / 125** | 20.4% / 34.8% |
-| Info-ZIP zip -6 (zlib) | 49 / 32 | 20.6% / 35.4% |
-| libdeflate -6 | 139 / 121 | 20.6% / 34.9% |
-| 7-Zip 26.07 zip -mx6 | 12 / 15 | 19.8% / 34.3% |
+| **BloodZip 0.2.0, level 1, 8 workers** | **857 / 652** | 23.9% / 39.0% |
+| **BloodZip 0.2.0, level 6, 8 workers** | **555 / 468** | 20.4% / 34.9% |
+| pigz -1 -p8 · fast mode | 644 / 437 | 25.8% / 39.0% |
 | zstd -3 | 460 / 475 | 20.4% / 32.9% |
+| libdeflate -6 · 8-core blocks | 250 / 165 | 20.6% / 35.3% |
+| BloodZip 0.2.0, level 6, 1 core | 166 / 163 | 20.4% / 34.9% |
+| libdeflate -6 · 1 core | 139 / 121 | 20.6% / 34.9% |
+| Info-ZIP zip -6 (zlib) | 49 / 32 | 20.6% / 35.4% |
+| 7-Zip 26.07 zip -mx6 | 12 / 15 | 19.8% / 34.3% |
 
-Read: BloodZip 0.1.0 is ~2.5×–3.9× faster than Info-ZIP's zlib at the same
-ratio, roughly level with libdeflate single-core (0.9× text, 1.03× binary),
-and ~8–10× faster than 7-Zip's ZIP. zstd is still ~3.7× faster and is the
-obvious next format; block-parallel DEFLATE is the next lever.
+Read:
+
+- **vs pigz -1 -p8 (fastest reference DEFLATE)**: BloodZip level 1 is 1.3×
+  faster on text, 1.5× on binary, with a better text ratio (23.9% vs 25.8%).
+- **vs libdeflate -6, 8-core blocks**: BloodZip level 6 is 2.2× faster on text
+  and 2.8× on binary, at the same ratio.
+- **vs zstd -3**: BloodZip level 6 is faster on text (555 vs 460), level on
+  binary (468 vs 475), equal on text ratio; zstd keeps a better binary ratio
+  (32.9% vs 34.9%) and stays a different (non-ZIP) format.
+- **vs 7-Zip zip -mx6**: 35–46× faster at level 6.
+- **verify/decompress**: ~0.7–0.9 GB/s, roughly 4–5× Info-ZIP unzip (181/154).
 
 ## Decompression
 
@@ -143,22 +166,30 @@ obvious next format; block-parallel DEFLATE is the next lever.
    100%. Detect entropy and store; zstd -3 does this at 620 MB/s.
 6. **Don't chase LZMA2 speed vs 7-Zip** — both run at ~5–25 MB/s on these
    corpora; the win at max ratio is equal speed and equal ratio (using xz/liblzma).
+7. **Parallel DEFLATE pays** — 2 MiB chunks on the task pool, stitched with
+   BFINAL flips + sync flush: 166 → 555 MB/s at level 6 (3.3× on 8 cores),
+   ratio essentially unchanged (20.4%; binary 34.8% → 34.9%).
+8. **CRC-32 was a quarter of the single-thread time** — slicing-by-8 made it
+   ~5× faster; chunk CRCs computed on the pool and joined with
+   `crc32_combine` so the parallel path needs no extra sequential pass.
 
-## Recommended defaults / targets (measured-backed)
+## Recommended defaults (measured-backed)
 
-| Mode | Engine | Measured target (M2) | Ratio |
+| Mode | Engine | Measured (M2, text / bin) | Ratio |
 |---|---|---|---|
-| Standard ZIP (compatible) | libdeflate level 6, block-parallel | 139–250 MB/s | same as zlib -6 |
-| Fast | libdeflate level 1, block-parallel | 436–644 MB/s | ~5 pp worse |
-| Maximum ratio | LZMA2 (liblzma) / xz -6 | 5–10 MB/s | 14–23% |
-| Modern (BloodZip-native `.bz`) | zstd level 3+ | 460–620 MB/s | equal/better than zip -6 |
+| Standard ZIP, level 6 | BloodZip parallel, 8 workers | 555 / 468 MB/s | 20.4% / 34.9% |
+| Fast, level 1 | BloodZip parallel, 8 workers | 857 / 652 MB/s | 23.9% / 39.0% |
+| Maximum ratio, level 9 | BloodZip parallel, 8 workers | 344 / 283 MB/s | 19.7% / 34.1% |
+| Single-thread, level 6 | BloodZip, 1 core | 166 / 163 MB/s | 20.4% / 34.9% |
+| Modern format (planned) | zstd level 3 | 460 / 475 MB/s | 20.4% / 32.9% |
 
 ## Implementation notes for BloodZip
 
-- Done in `lib/`: ZIP writer/reader, CRC-32, raw DEFLATE via Blood's
-  `std.compress.deflate`, stored fallback for incompressible data, CLI.
-- Next lever: block-parallel DEFLATE (1–4 MB independent blocks on a worker
-  pool, pigz-style) to scale across cores; then `libdeflate` binding if the
-  library's deflate path needs the last ~10%; `libzstd` for a modern format.
-- Keep streaming I/O in mind (zip's 1.7 MB RSS) so memory stays low on large
-  inputs; the current `create`/`extract_all` API is whole-buffer.
+- Done in `lib/`: ZIP writer/reader, slicing-by-8 CRC-32 with combine, raw
+  DEFLATE via Blood's `std.compress.deflate`, stored fallback, block-parallel
+  compression with sync-flush stitching, CLI (`zip`, `unzip`, `list`, `test`, `bench`).
+- Next levers: parallel decode, zstd member format (method 93 / `.zst`),
+  streaming I/O so memory stays low on large inputs (current API is
+  whole-buffer).
+- `chunk_size` is a parameter on `deflate_parallel_crc` / `create_parallel`;
+  2 MiB is the default (0 = auto).

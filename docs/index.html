@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BloodZip — file compression, measured</title>
-<meta name="description" content="BloodZip is a ZIP library and CLI written in Blood: 125 MB/s at level 6, 8-9x faster than 7-Zip ZIP, measured on Apple M2.">
+<meta name="description" content="BloodZip is a ZIP library and CLI written in Blood: 555 MB/s at level 6 with 8 workers, 2.2-2.8x faster than libdeflate's 8-core path. Measured on Apple M2.">
 <meta name="theme-color" content="#0f0607">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230f0607'/%3E%3Cpath d='M16 4.5C16 4.5 8.5 13.3 8.5 18.5a7.5 7.5 0 0 0 15 0C23.5 13.3 16 4.5 16 4.5Z' fill='%23e0454f'/%3E%3C/svg%3E">
@@ -86,6 +86,7 @@ h1,h2,h3,p,ul,ol,figure{margin:0}
 .bar-row:nth-child(4) .bar{animation-delay:.22s}
 .bar-row:nth-child(5) .bar{animation-delay:.28s}
 .bar-row:nth-child(6) .bar{animation-delay:.34s}
+.bar-row:nth-child(7) .bar{animation-delay:.4s}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .lab-note{font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--ink-faint);margin-top:16px}
 
@@ -193,12 +194,12 @@ tr.own td{background:rgba(224,69,79,.08)}
     <div class="hero-copy">
       <h1>BloodZip</h1>
       <p class="deck">File compression, measured.</p>
-      <p class="lede">A ZIP library and CLI written in Blood. Level 6 compresses at 125 MB/s — 8–9× faster than 7-Zip's ZIP and roughly level with libdeflate single-core on the same 30 MB corpus.</p>
+      <p class="lede">A ZIP library and CLI written in Blood. Level 6 runs at 555 / 468 MB/s (text / binary) on 8 workers — 2.2–2.8× libdeflate's 8-core DEFLATE and faster than zstd -3 on text — at the same 20.4% ratio, in the standard ZIP format.</p>
       <div class="actions">
         <a class="btn" href="https://github.com/jaxjixmix/bloodCompact">View source on GitHub</a>
         <a class="text-link" href="#numbers">Read the benchmarks</a>
       </div>
-      <p class="hero-note">BloodZip 0.1.0: ZIP library, CLI and tests in lib/. No packaged releases yet — build it in one command.</p>
+      <p class="hero-note">BloodZip 0.2.0: ZIP library with block-parallel DEFLATE, CLI and 13 tests in lib/. No packaged releases yet — build it in one command.</p>
       <svg class="pulse" viewBox="0 0 1000 16" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path class="line" d="M0 8H440M480 8H1000" vector-effect="non-scaling-stroke"/>
         <path class="spike" d="M440 8l10-6 8 12 9-14 8 12 5-4" vector-effect="non-scaling-stroke"/>
@@ -214,42 +215,47 @@ tr.own td{background:rgba(224,69,79,.08)}
         <li class="bar-row">
           <span class="bar-label">7-Zip 26.07 · zip -mx6</span>
           <span class="bar-val">12.0</span>
-          <span class="bar-track"><span class="bar" style="width:2.6%"></span></span>
+          <span class="bar-track"><span class="bar" style="width:2.2%"></span></span>
         </li>
         <li class="bar-row">
           <span class="bar-label">Info-ZIP zip -6</span>
           <span class="bar-val">49.0</span>
-          <span class="bar-track"><span class="bar" style="width:10.7%"></span></span>
-        </li>
-        <li class="bar-row hot">
-          <span class="bar-label">BloodZip 0.1.0 · level 6</span>
-          <span class="bar-val">125.0</span>
-          <span class="bar-track"><span class="bar" style="width:27.2%"></span></span>
+          <span class="bar-track"><span class="bar" style="width:8.8%"></span></span>
         </li>
         <li class="bar-row">
           <span class="bar-label">libdeflate -6 · 1 core</span>
           <span class="bar-val">139.0</span>
-          <span class="bar-track"><span class="bar" style="width:30.2%"></span></span>
+          <span class="bar-track"><span class="bar" style="width:25%"></span></span>
+        </li>
+        <li class="bar-row hot">
+          <span class="bar-label">BloodZip 0.2.0 · 1 core</span>
+          <span class="bar-val">166.0</span>
+          <span class="bar-track"><span class="bar" style="width:29.9%"></span></span>
         </li>
         <li class="bar-row">
           <span class="bar-label">libdeflate -6 · 8-core blocks</span>
           <span class="bar-val">249.5</span>
-          <span class="bar-track"><span class="bar" style="width:54.3%"></span></span>
+          <span class="bar-track"><span class="bar" style="width:45%"></span></span>
         </li>
         <li class="bar-row">
-          <span class="bar-label">zstd -3</span>
+          <span class="bar-label">zstd -3 · different format</span>
           <span class="bar-val">459.9</span>
+          <span class="bar-track"><span class="bar" style="width:82.9%"></span></span>
+        </li>
+        <li class="bar-row hot">
+          <span class="bar-label">BloodZip 0.2.0 · 8 workers</span>
+          <span class="bar-val">555.0</span>
           <span class="bar-track"><span class="bar" style="width:100%"></span></span>
         </li>
       </ol>
-      <p class="lab-note">30 MB text corpus · Apple M2 · 8 cores. The red bar is BloodZip 0.1.0, this repo's Blood implementation, timed with bloodzip bench -l 6. libdeflate, pigz and zstd are reference points.</p>
+      <p class="lab-note">30 MB text corpus · Apple M2 · 8 cores. Red bars are BloodZip 0.2.0, this repo's Blood implementation: 1 core and 8 workers (2 MiB chunked, stitched DEFLATE). zstd is a different format, shown for context.</p>
     </aside>
   </section>
 
   <section class="wrap section" id="numbers">
     <div class="sec-head">
       <h2>The numbers</h2>
-      <p>Measured on Apple M2 (8 cores), macOS 26.6, against 30 MB text and 30 MB binary corpora. BloodZip rows are this repository's Blood library (v0.1.0, release build, single-threaded), timed with <code>bloodzip bench</code>. The rest are existing tools for comparison. Everything is reproducible from the repository.</p>
+      <p>Measured on Apple M2 (8 cores), macOS 26.6, against 30 MB text and 30 MB binary corpora. BloodZip rows are this repository's Blood library (v0.2.0, release build); "8 workers" is its block-parallel mode. The rest are existing tools for comparison. Everything is reproducible from the repository.</p>
     </div>
 
     <div class="table-wrap">
@@ -265,6 +271,13 @@ tr.own td{background:rgba(224,69,79,.08)}
           </tr>
         </thead>
         <tbody>
+          <tr class="own">
+            <td>BloodZip 0.2.0 · level 1, 8 workers <span class="tag">this repo</span></td>
+            <td>857.0</td>
+            <td>652.0</td>
+            <td>23.9%</td>
+            <td>39.0%</td>
+          </tr>
           <tr>
             <td>pigz -1 -p8 · fast mode</td>
             <td>644.4</td>
@@ -272,12 +285,33 @@ tr.own td{background:rgba(224,69,79,.08)}
             <td>25.8%</td>
             <td>39.0%</td>
           </tr>
+          <tr class="own">
+            <td>BloodZip 0.2.0 · level 6, 8 workers <span class="tag">this repo</span></td>
+            <td>555.0</td>
+            <td>468.0</td>
+            <td>20.4%</td>
+            <td>34.9%</td>
+          </tr>
           <tr>
             <td>zstd -3</td>
             <td>459.9</td>
             <td>474.5</td>
             <td>20.4%</td>
             <td>32.9%</td>
+          </tr>
+          <tr class="own">
+            <td>BloodZip 0.2.0 · level 1, 1 core <span class="tag">this repo</span></td>
+            <td>352.0</td>
+            <td>333.0</td>
+            <td>23.9%</td>
+            <td>39.0%</td>
+          </tr>
+          <tr class="own">
+            <td>BloodZip 0.2.0 · level 9, 8 workers <span class="tag">this repo</span></td>
+            <td>344.0</td>
+            <td>283.0</td>
+            <td>19.7%</td>
+            <td>34.1%</td>
           </tr>
           <tr>
             <td>libdeflate -6 · 8-core blocks</td>
@@ -287,11 +321,11 @@ tr.own td{background:rgba(224,69,79,.08)}
             <td>35.3%</td>
           </tr>
           <tr class="own">
-            <td>BloodZip 0.1.0 · level 1 <span class="tag">this repo</span></td>
-            <td>218.0</td>
-            <td>204.0</td>
-            <td>23.9%</td>
-            <td>39.0%</td>
+            <td>BloodZip 0.2.0 · level 6, 1 core <span class="tag">this repo</span></td>
+            <td>166.0</td>
+            <td>163.0</td>
+            <td>20.4%</td>
+            <td>34.9%</td>
           </tr>
           <tr>
             <td>libdeflate -6 · 1 core</td>
@@ -300,26 +334,12 @@ tr.own td{background:rgba(224,69,79,.08)}
             <td>20.6%</td>
             <td>34.9%</td>
           </tr>
-          <tr class="own">
-            <td>BloodZip 0.1.0 · level 6 <span class="tag">this repo</span></td>
-            <td>125.0</td>
-            <td>125.0</td>
-            <td>20.4%</td>
-            <td>34.8%</td>
-          </tr>
           <tr>
             <td>Brotli -q4</td>
             <td>80.0</td>
             <td>104.8</td>
             <td>18.3%</td>
             <td>32.6%</td>
-          </tr>
-          <tr class="own">
-            <td>BloodZip 0.1.0 · level 9 <span class="tag">this repo</span></td>
-            <td>78.0</td>
-            <td>72.0</td>
-            <td>19.7%</td>
-            <td>34.1%</td>
           </tr>
           <tr>
             <td>Info-ZIP zip -6 (zlib)</td>
@@ -354,10 +374,11 @@ tr.own td{background:rgba(224,69,79,.08)}
     </div>
 
     <ul class="notes">
-      <li>BloodZip rows are this repository's Blood library (lib/, release build, single-threaded): ZIP writer/reader, CRC-32 and DEFLATE on Blood's stdlib.</li>
-      <li>Decompression: libdeflate 1092 / 680 MB/s (text / binary); zstd 885 / 759; BloodZip verify 310 / 300; Info-ZIP unzip 181 / 154; 7-Zip extract 294 / 203.</li>
+      <li>BloodZip rows are this repository's Blood library (lib/, release build). "8 workers" is block-parallel mode: 2 MiB chunks compressed and checksummed on the task pool, stitched into one standard DEFLATE stream (BFINAL flip + sync flush); chunk CRCs joined with crc32_combine.</li>
+      <li>Decompression: BloodZip verify ~880 / ~770 MB/s (text / binary); libdeflate 1092 / 680; zstd 885 / 759; Info-ZIP unzip 181 / 154; 7-Zip extract 294 / 203.</li>
       <li>Peak RSS on the 30 MB text file: zip 1.7 MB; zstd 50 MB; libdeflate 73.5 MB; 7-Zip zip 8.9 MB.</li>
       <li>LZMA2 is at parity with 7-Zip on this corpus (14.4% vs 14.4% text), not ahead of it. Ratios depend on the data.</li>
+      <li>zstd -3 keeps a better binary ratio (32.9% vs 34.9%) and is a different format; chunked DEFLATE loses cross-chunk matches, as pigz does.</li>
       <li>WinZip and RAR were not installed on the test machine, so they are not quoted.</li>
       <li>Method and full tables: <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/benchmarks/RESULTS.md">benchmarks/RESULTS.md</a>.</li>
     </ul>
@@ -365,20 +386,20 @@ tr.own td{background:rgba(224,69,79,.08)}
     <pre class="cmd" tabindex="0" aria-label="Build BloodZip and run the benchmarks"><code>git clone https://github.com/jaxjixmix/bloodCompact.git
 cd bloodCompact/lib
 blood build --release bloodzip.main -o bloodzip
-./bloodzip bench -l 6 some-file           # BloodZip library
+./bloodzip bench -l 6 some-file           # single-thread + 8-worker timings
 python3 ../benchmarks/bench.py            # all engines</code></pre>
   </section>
 
   <section class="wrap section" id="capabilities">
     <div class="sec-head">
       <h2>What it is</h2>
-      <p>A ZIP archive engine written in Blood on top of the language's own DEFLATE. A CLI ships today; a desktop app is planned. CRC-32, headers and the central directory are ours — nothing is shelled out.</p>
+      <p>A ZIP archive engine written in Blood on top of the language's own DEFLATE, with block-parallel compression. A CLI ships today; a desktop app is planned. CRC-32, headers, the central directory and the parallel stitching are ours — nothing is shelled out.</p>
     </div>
 
     <div class="specs">
       <div class="spec">
         <h3>Engines</h3>
-        <p>DEFLATE through Blood's standard library at levels 0–9, IEEE CRC-32, and a stored fallback when compression would not shrink a member. Level 6 lands within 10% of libdeflate single-core. Planned: zstd, LZMA2 and block-parallel compression.</p>
+        <p>DEFLATE through Blood's standard library at levels 0–9, IEEE CRC-32, and a stored fallback when compression would not shrink a member. Parallel mode splits a member into 2 MiB chunks, compresses and checksums them on the task pool, and stitches the streams into one standard DEFLATE stream. Planned: zstd and LZMA2.</p>
       </div>
       <div class="spec">
         <h3>Interfaces</h3>
@@ -398,22 +419,22 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
   <section class="wrap section" id="status">
     <div class="sec-head">
       <h2>Where it stands</h2>
-      <p>BloodZip 0.1.0 is a working library and CLI with tests. What is not built yet is listed plainly.</p>
+      <p>BloodZip 0.2.0 is a working library and CLI with tests. What is not built yet is listed plainly.</p>
     </div>
 
     <div class="status-grid">
       <div class="status-col">
         <h3>Built</h3>
         <ul>
-          <li>BloodZip 0.1.0: ZIP writer/reader, IEEE CRC-32, stored + DEFLATE members, CLI (zip, unzip, list, test, bench), 9 tests</li>
-          <li>125 MB/s at level 6 on the 30 MB text and binary corpora — 8–9× faster than 7-Zip's ZIP</li>
+          <li>BloodZip 0.2.0: ZIP writer/reader, slicing-by-8 CRC-32 with combine, stored + DEFLATE members, block-parallel DEFLATE (2 MiB chunks, stitched streams), CLI (zip, unzip, list, test, bench), 13 tests</li>
+          <li>Level 6 with 8 workers: 555 / 468 MB/s (text / binary) — 2.2–2.8× libdeflate's 8-core path; 35–46× 7-Zip's ZIP</li>
           <li>Architecture, competitive analysis, roadmap and benchmark harness</li>
         </ul>
       </div>
       <div class="status-col next">
         <h3>Next</h3>
         <ul>
-          <li>Block-parallel DEFLATE; libdeflate path for extra headroom</li>
+          <li>Parallel decode; streaming I/O for large files</li>
           <li>zstd and LZMA2 members; encryption and archive repair</li>
           <li>Tauri desktop shell; context menus and scheduling on macOS, Windows and Linux</li>
         </ul>
