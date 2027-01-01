@@ -15,6 +15,9 @@ pub fn main() -> u8 {
         if cmd == "unzip" {
             return cmd_unzip(args)
         }
+        if cmd == "extract" {
+            return cmd_extract(args)
+        }
         if cmd == "list" {
             return cmd_list(args)
         }
@@ -99,6 +102,26 @@ priv fn cmd_zip(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.tas
     } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: archive too large for ZIP (4 GiB / 65535 entries)"); return 1 } }
     try { std.sys.Fs.write(archive, zip)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip zip: cannot write $archive"); return 1 } }
     say("wrote $archive\n")
+    0
+}
+
+/// Extract one member by archive name to a file.
+priv fn cmd_extract(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    if args.len() < 3 {
+        std.sys.Stdio.eprintln("usage: bloodzip extract ARCHIVE NAME [OUT]")
+        return 2
+    }
+    let archive = args[1]
+    let name = args[2]
+    let data = try { std.sys.Fs.read(archive)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip extract: cannot read $archive"); return 1 } }
+    let bytes = try { extract(data, name)? } catch { e => { std.sys.Stdio.eprintln("bloodzip extract: $e"); return 1 } }
+    let out = if args.len() > 3 { args[3].clone() } else { base_name(name) }
+    if out.len() == 0 {
+        std.sys.Stdio.eprintln("bloodzip extract: bad member name: $name")
+        return 1
+    }
+    try { std.sys.Fs.write(out, bytes)? } catch { _ => { std.sys.Stdio.eprintln("bloodzip extract: cannot write $out"); return 1 } }
+    say("extracted $name → $out\n")
     0
 }
 
@@ -316,11 +339,10 @@ priv fn pad_right(s: str, width: u64) -> str {
 }
 
 priv fn say(s: str) needs { std.sys.Stdio } {
-    let _ = try {
+    try {
         let _ = std.sys.Stdio.write_out(std.bytes.of_str(s))?
-        true
     } catch {
-        _ => false
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("bloodzip: could not write to stdout")
     }
 }
 
@@ -329,7 +351,8 @@ priv fn usage() needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("")
     std.sys.Stdio.eprintln("usage:")
     std.sys.Stdio.eprintln("  bloodzip zip [-l LEVEL] [-s] ARCHIVE FILE...  create an archive (level 0-9, default 6; -s = single-threaded)")
-    std.sys.Stdio.eprintln("  bloodzip unzip ARCHIVE [DIR]             extract (default: current directory)")
+    std.sys.Stdio.eprintln("  bloodzip unzip ARCHIVE [DIR]             extract all (default: current directory)")
+    std.sys.Stdio.eprintln("  bloodzip extract ARCHIVE NAME [OUT]      extract one member to a file")
     std.sys.Stdio.eprintln("  bloodzip list ARCHIVE                    list members")
     std.sys.Stdio.eprintln("  bloodzip test ARCHIVE                    verify every member's CRC")
     std.sys.Stdio.eprintln("  bloodzip bench [-l LEVEL] FILE...        time single-thread and parallel create + verify")

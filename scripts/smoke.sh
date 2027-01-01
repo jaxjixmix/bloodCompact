@@ -24,6 +24,8 @@ echo "--- create (parallel, level 6) ---"
 "$BZ" unzip archive.zip out
 cmp hello.txt out/hello.txt
 cmp rand.bin out/rand.bin
+"$BZ" extract archive.zip hello.txt picked.txt
+cmp hello.txt picked.txt
 
 echo "--- single-threaded create ---"
 "$BZ" zip -s -l 9 single.zip hello.txt rand.bin
