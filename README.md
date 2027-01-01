@@ -1,8 +1,10 @@
 # BloodZip
 
-A ZIP library and CLI written in [Blood](https://blood-lang.org). Creates,
-extracts, lists and verifies standard ZIP archives with DEFLATE (levels 0–9),
-stored members, and block-parallel compression.
+A ZIP library, CLI and native macOS app written in [Blood](https://blood-lang.org).
+Creates, extracts, lists and verifies standard ZIP archives with DEFLATE
+(levels 0–9), stored members, and block-parallel compression.
+
+![BloodZip macOS app — Create archive tab](docs/gui-create.png)
 
 **Measured on Apple M2, 30 MB corpora:** level 6 runs at **555 MB/s text /
 468 MB/s binary** on 8 workers (20.4% / 34.9% ratio) — 2.2–2.8× faster than
@@ -11,8 +13,9 @@ libdeflate's 8-core DEFLATE and 35–46× faster than 7-Zip's ZIP. Level 1 reach
 
 ## Status
 
-BloodZip 0.2.0 lives in [`lib/`](lib/) — a real Blood package (compiler 0.0.30)
-with tests and a CLI.
+BloodZip 0.2.0 is a three-package Blood workspace (compiler 0.0.30):
+[`lib/`](lib/) the library, [`cli/`](cli/) the command line, [`gui/`](gui/) the
+native macOS app (Blood `ui` + `ui.desktop`, dark oxblood theme).
 
 | Piece | State |
 |---|---|
@@ -22,31 +25,51 @@ with tests and a CLI.
 | Block-parallel DEFLATE: 2 MiB chunks, BFINAL flip + sync-flush stitching | done |
 | CLI: `zip` (parallel by default, `-s` single), `unzip`, `list`, `test`, `bench` | done |
 | Path-traversal-safe extraction | done |
+| Native macOS GUI: Create / Extract tabs, system file pickers, parallel compress, safe extract | done |
 | ZIP64 (>4 GiB / >65,535 entries), encryption, repair | not yet |
 | zstd / LZMA2 formats, parallel decode, streaming I/O | not yet |
-| Desktop app (Tauri + React), context menus, scheduler | planned |
+| Finder services, scheduler, Windows / Linux GUI | planned |
 
 ## Quick start
 
-Requires Blood 0.0.30 on `PATH` (`export PATH="$HOME/.blood/bin:$PATH"`):
+The repo is a Blood workspace (`workspace.blood`): `lib/` library, `cli/` CLI,
+`gui/` macOS app. Requires Blood 0.0.30 on `PATH` (`export PATH="$HOME/.blood/bin:$PATH"`).
 
 ```sh
-cd lib
 blood check
-blood test        # 13 tests
+blood test        # 17 tests: 13 library + 4 GUI
 blood lint
-blood build --release bloodzip.main -o bloodzip
 ```
 
-Use it:
+Build the CLI:
+
+```sh
+cd cli
+blood build --release bloodzip.cli.main -o bloodzip
+```
 
 ```sh
 ./bloodzip zip archive.zip file.txt dir/   # parallel (8 workers) by default; -l 1..9, -s = single
 ./bloodzip list archive.zip
 ./bloodzip test archive.zip
 ./bloodzip unzip archive.zip out/
+./bloodzip extract archive.zip member.txt [out]
 ./bloodzip bench -l 6 some-file            # single-thread + parallel timings
 ```
+
+Build and run the macOS app (pulls the pinned `ui`, `ui.app`, `ui.tokens`,
+`ui.desktop` packages from `package.lock`):
+
+```sh
+cd gui
+blood build --release bloodzip.gui.main -o bloodzip-gui
+./bloodzip-gui
+```
+
+The app has **Create archive** (add files/folders via the system picker,
+choose the `.zip`, level 1/6/9, compress on 8 workers) and **Extract** (pick a
+`.zip`, pick a folder, CRC-checked safe extraction) tabs. See
+[docs/gui-extract.png](docs/gui-extract.png) for the Extract tab.
 
 Archives written by BloodZip pass system `unzip -t`; archives written by system
 `zip` are listed, tested and extracted by BloodZip. Parallel streams are
@@ -55,12 +78,14 @@ ordinary DEFLATE — one member, one stream — so every inflater reads them.
 ### CI and releases
 
 - [`ci.yml`](.github/workflows/ci.yml): on pushes to `main` and PRs, runs
-  `blood check`, `blood test`, `blood lint`, a release build and the ZIP-interop
-  smoke test (`scripts/smoke.sh`) on Ubuntu and macOS.
+  `blood check`, `blood test`, `blood lint`, a CLI release build, the ZIP-interop
+  smoke test (`scripts/smoke.sh`) on Ubuntu and macOS, and a release build of
+  the macOS GUI.
 - [`release.yml`](.github/workflows/release.yml): on a `v*` tag (or manual
-  dispatch for build-only), builds `${asset}` binaries for
-  `linux-x86_64`, `linux-arm64` and `macos-arm64`, verifies them with the smoke
-  test, and attaches `.tar.gz` + `.sha256` to the GitHub Release. Cut a release:
+  dispatch for build-only), builds the CLI for `linux-x86_64`, `linux-arm64`
+  and `macos-arm64`, builds the macOS app bundle (`BloodZip.app`, ad-hoc
+  signed, zipped), verifies with the smoke test, and attaches `.tar.gz`/`.zip`
+  + `.sha256` to the GitHub Release. Cut a release:
 
   ```sh
   git tag v0.2.0 && git push <remote> v0.2.0
@@ -108,9 +133,9 @@ The rest of the repository is the plan for the full application:
 - the original `.blood` design sketches at the repo root
 
 Planned beyond the current library: parallel decode, zstd and LZMA2 members,
-AES-256 encryption, archive repair, incremental and scheduled backups, a Tauri
-desktop app, context-menu integration on macOS, Windows and Linux, streaming
-I/O and ZIP64.
+AES-256 encryption, archive repair, incremental and scheduled backups, Finder
+context-menu integration, Windows and Linux front ends, streaming I/O and ZIP64.
+The earlier `.blood` design sketches now live in `design/`.
 
 ## License
 

@@ -34,37 +34,58 @@ jobs:
         if: runner.os == 'Linux'
         run: command -v clang || (sudo apt-get update && sudo apt-get install -y clang)
 
-      - name: Test
-        working-directory: lib
+      - name: Test (workspace)
         run: blood test
 
-      - name: Build (release)
-        working-directory: lib
-        run: blood build --release bloodzip.main -o bloodzip
+      - name: Build CLI (release)
+        working-directory: cli
+        run: blood build --release bloodzip.cli.main -o bloodzip
 
       - name: Smoke test (ZIP interop)
-        run: sh scripts/smoke.sh lib/bloodzip
+        run: sh scripts/smoke.sh cli/bloodzip
+
+      - name: Build macOS GUI (release)
+        if: runner.os == 'macOS'
+        working-directory: gui
+        run: blood build --release bloodzip.gui.main -o bloodzip-gui
 
       - name: Package
         run: |
           mkdir -p dist
-          cp lib/bloodzip "dist/${{ matrix.asset }}"
+          cp cli/bloodzip "dist/${{ matrix.asset }}"
           chmod +x "dist/${{ matrix.asset }}"
           tar -C dist -czf "dist/${{ matrix.asset }}.tar.gz" "${{ matrix.asset }}"
+
+      - name: Package macOS app bundle
+        if: runner.os == 'macOS'
+        run: |
+          set -eu
+          app="dist/BloodZip.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp gui/bloodzip-gui "$app/Contents/MacOS/BloodZip"
+          chmod +x "$app/Contents/MacOS/BloodZip"
+          cp gui/Info.plist "$app/Contents/Info.plist"
+          printf 'APPL????' > "$app/Contents/PkgInfo"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "dist/BloodZip-macos-arm64.zip"
+          ls -l dist
+
+      - name: Checksums
+        run: |
           python3 - <<'PY'
           import hashlib, pathlib
-          for p in sorted(pathlib.Path("dist").glob("*.tar.gz")):
-              h = hashlib.sha256(p.read_bytes()).hexdigest()
-              (p.parent / (p.name + ".sha256")).write_text(f"{h}  {p.name}\n")
+          for p in sorted(pathlib.Path("dist").glob("*")):
+              if p.is_file() and p.suffix in (".gz", ".zip"):
+                  h = hashlib.sha256(p.read_bytes()).hexdigest()
+                  (p.parent / (p.name + ".sha256")).write_text(f"{h}  {p.name}\n")
           PY
           ls -l dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: |
-            dist/${{ matrix.asset }}.tar.gz
-            dist/${{ matrix.asset }}.tar.gz.sha256
+          path: dist/*
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')

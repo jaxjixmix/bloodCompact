@@ -1,0 +1,599 @@
+/// BloodZip GUI — native macOS window (Blood `ui` package).
+/// Two flows: create a ZIP from files/folders (parallel DEFLATE) and extract
+/// an archive safely. File pickers come from `ui.desktop`.
+namespace bloodzip.gui
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Tab(u64),
+    AddFiles,
+    RemoveInput(u64),
+    ClearInputs,
+    ChooseOutput,
+    SetLevel(u64),
+    Compress,
+    ChooseArchive,
+    ChooseDest,
+    Extract,
+    Noop,
+}
+
+pub struct State {
+    pub tab: u64,
+    pub inputs: Vec<str>,
+    pub output: str,
+    pub level: u64,
+    pub archive: str,
+    pub dest: str,
+    pub status: str,
+    pub status_kind: u64,
+    pub workers: u64,
+}
+
+pub fn new_state() -> State {
+    State {
+        tab: 0u64,
+        inputs: Vec.new<str>(),
+        output: "",
+        level: 6u64,
+        archive: "",
+        dest: "",
+        status: "",
+        status_kind: 0u64,
+        workers: 1u64,
+    }
+}
+
+// -------------------------------- palette ----------------------------------
+
+priv fn canvas() -> ui.Color { ui.Color.from_rgb(0x0F0607, 1.0) }
+priv fn surface() -> ui.Color { ui.Color.from_rgb(0x1A0C0E, 1.0) }
+priv fn surface_hi() -> ui.Color { ui.Color.from_rgb(0x241014, 1.0) }
+priv fn rule() -> ui.Color { ui.Color.from_rgb(0x3B1D22, 1.0) }
+priv fn rule_soft() -> ui.Color { ui.Color.from_rgb(0x281316, 1.0) }
+priv fn ink() -> ui.Color { ui.Color.from_rgb(0xF4EDE6, 1.0) }
+priv fn dim() -> ui.Color { ui.Color.from_rgb(0xC7B2AC, 1.0) }
+priv fn faint() -> ui.Color { ui.Color.from_rgb(0xA38D88, 1.0) }
+priv fn red() -> ui.Color { ui.Color.from_rgb(0xE0454F, 1.0) }
+priv fn red_hi() -> ui.Color { ui.Color.from_rgb(0xFF6B70, 1.0) }
+
+// -------------------------------- styling ----------------------------------
+
+priv fn text_style(mut v: ui.View<Msg>, pt: f32, face: u8, color: ui.Color) -> ui.StyleId {
+    v.style(ui.Style { font: ui.Font.aligned(pt, face, .Left), color: .Some(color) })
+}
+
+priv fn tab_button(mut v: ui.View<Msg>, key: str, label: str, active: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(if active { surface_hi() } else { ui.Color.clear() })
+        hover_bg: .Some(if active { surface_hi() } else { ink().with_alpha(0.06) })
+        pressed_bg: .Some(surface_hi())
+        color: .Some(if active { ink() } else { dim() })
+        border_w: 1.0
+        border: .Some(if active { rule() } else { ui.Color.clear() })
+        radius: 8.0
+        pad: ui.Insets.xy(14.0, 0.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 32.0 }, st, msg)
+}
+
+priv fn primary_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg, enabled: bool) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center)
+        bg: .Some(ink())
+        hover_bg: .Some(ui.Color.from_rgb(0xFFFFFF, 1.0))
+        pressed_bg: .Some(dim())
+        color: .Some(canvas())
+        radius: 8.0
+        pad: ui.Insets.xy(20.0, 0.0)
+        focus_for: id
+        opacity: if enabled { 1.0 } else { 0.35 }
+    })
+    if enabled {
+        v.button_box(key, label, .Hug, .Fixed { pt: 38.0 }, st, msg)
+    } else {
+        v.button_box(key, label, .Hug, .Fixed { pt: 38.0 }, st, Msg.Noop)
+        v.describe(ui.DISABLED, "")
+    }
+}
+
+priv fn secondary_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg, enabled: bool) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ink().with_alpha(0.07))
+        pressed_bg: .Some(ink().with_alpha(0.14))
+        color: .Some(ink())
+        border_w: 1.0
+        border: .Some(rule())
+        radius: 8.0
+        pad: ui.Insets.xy(15.0, 0.0)
+        focus_for: id
+        opacity: if enabled { 1.0 } else { 0.4 }
+    })
+    if enabled {
+        v.button_box(key, label, .Hug, .Fixed { pt: 36.0 }, st, msg)
+    } else {
+        v.button_box(key, label, .Hug, .Fixed { pt: 36.0 }, st, Msg.Noop)
+        v.describe(ui.DISABLED, "")
+    }
+}
+
+priv fn ghost_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(11.5, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ink().with_alpha(0.08))
+        pressed_bg: .Some(ink().with_alpha(0.16))
+        color: .Some(dim())
+        radius: 6.0
+        pad: ui.Insets.xy(9.0, 0.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 26.0 }, st, msg)
+}
+
+priv fn level_button(mut v: ui.View<Msg>, key: str, label: str, active: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(if active { surface_hi() } else { surface() })
+        hover_bg: .Some(surface_hi())
+        pressed_bg: .Some(surface_hi())
+        color: .Some(if active { ink() } else { dim() })
+        border_w: 1.0
+        border: .Some(if active { red() } else { rule_soft() })
+        radius: 8.0
+        pad: ui.Insets.xy(14.0, 0.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 32.0 }, st, msg)
+}
+
+// ------------------------------- formatting --------------------------------
+
+priv fn elide_left(s: str, max: u64) -> str {
+    if s.len() <= max {
+        return s.clone()
+    }
+    let cut = s.len() - (max - 1u64)
+    let start = s.floor_char_boundary(cut)
+    let out = "…"
+    out.push(s[start..s.len()])
+    out
+}
+
+priv fn fmt_bytes(n: u64) -> str {
+    let out = ""
+    if n < 1024u64 {
+        out.push_u64(n)
+        out.push(" B")
+    } else if n < 1048576u64 {
+        out.push_u64(n / 1024u64)
+        out.push(" KB")
+    } else if n < 1073741824u64 {
+        let t = (n * 10u64) / 1048576u64
+        out.push_u64(t / 10u64)
+        out.push(".")
+        out.push_u64(t % 10u64)
+        out.push(" MB")
+    } else {
+        let t = (n * 10u64) / 1073741824u64
+        out.push_u64(t / 10u64)
+        out.push(".")
+        out.push_u64(t % 10u64)
+        out.push(" GB")
+    }
+    out
+}
+
+priv fn item_count(n: u64) -> str {
+    let s = ""
+    s.push_u64(n)
+    if n == 1u64 {
+        s.push(" item")
+    } else {
+        s.push(" items")
+    }
+    s
+}
+
+// ---------------------------------- views ----------------------------------
+
+pub struct PickerSpec {
+    pub label: str
+    pub placeholder: str
+    pub button: str
+}
+
+priv fn picker_row(mut v: ui.View<Msg>, key: str, value: str, spec: PickerSpec, move msg: Msg) {
+    v.col(key, ui.Box { w: .Fill, gap: 6.0 }, { mut v =>
+        v.text("lbl", spec.label, text_style(mut v, 12.0, ui.FACE_MEDIUM, dim()))
+        v.row("line", ui.Box { w: .Fill, align: .Center, gap: 8.0 }, { mut v =>
+            let box_st = v.style(ui.Style {
+                bg: .Some(surface())
+                border_w: 1.0
+                border: .Some(rule_soft())
+                radius: 8.0
+                pad: ui.Insets.xy(12.0, 0.0)
+            })
+            v.col("val", ui.Box { w: .Fill, h: .Fixed { pt: 38.0 }, style: box_st, justify: .Center }, { mut v =>
+                if value.len() == 0u64 {
+                    v.text("ph", spec.placeholder, text_style(mut v, 12.0, ui.FACE_MONO, faint()))
+                } else {
+                    v.text("v", elide_left(value, 74u64), text_style(mut v, 12.0, ui.FACE_MONO, ink()))
+                }
+            })
+            secondary_button(mut v, "pick", spec.button, msg, true)
+        })
+    })
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let root_st = v.style(ui.Style { bg: .Some(canvas()) })
+    v.col("root", ui.Box { w: .Fill, h: .Fill, style: root_st, pad: ui.Insets.all(24.0), gap: 0.0 }, { mut v =>
+        // header
+        v.row("head", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: 10.0 }, { mut v =>
+            v.row("head-left", ui.Box { w: .Hug, align: .Center, gap: 10.0 }, { mut v =>
+                v.text("brand", "BloodZip", text_style(mut v, 22.0, ui.FACE_BOLD, ink()))
+                v.text("sub", "ZIP · DEFLATE · parallel", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+            })
+            v.text("ver", "v0.2.0", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+        })
+
+        v.rect("rule1", ui.Box { w: .Fill, h: .Fixed { pt: 1.0 }, pad: ui.Insets.xy(0.0, 0.0), style: v.style(ui.Style { bg: .Some(rule_soft()) }) })
+
+        // tabs
+        v.row("tabs", ui.Box { w: .Fill, gap: 6.0, align: .Center, pad: ui.Insets.xy(0.0, 12.0) }, { mut v =>
+            tab_button(mut v, "tab-create", "Create archive", s.tab == 0u64, Msg.Tab(0u64))
+            tab_button(mut v, "tab-extract", "Extract", s.tab == 1u64, Msg.Tab(1u64))
+        })
+
+        // body
+        v.col("body", ui.Box { w: .Fill, h: .Fill }, { mut v =>
+            if s.tab == 0u64 {
+                draw_create(s, mut v)
+            } else {
+                draw_extract(s, mut v)
+            }
+        })
+
+        draw_status(s, mut v)
+    })
+}
+
+priv fn draw_create(s: State, mut v: ui.View<Msg>) {
+    v.col("create", ui.Box { w: .Fill, h: .Fill, gap: 12.0 }, { mut v =>
+        // add / clear row
+        v.row("row1", ui.Box { w: .Fill, align: .Center, gap: 10.0 }, { mut v =>
+            secondary_button(mut v, "add", "Add files…", Msg.AddFiles, true)
+            if s.inputs.len() > 0u64 {
+                ghost_button(mut v, "clear", "Clear", Msg.ClearInputs)
+            }
+            v.spacer("grow1", .Fill, .Fixed { pt: 1.0 })
+            v.text("count", item_count(s.inputs.len()), text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+        })
+
+        // file list panel
+        let panel_st = v.style(ui.Style {
+            bg: .Some(surface())
+            border_w: 1.0
+            border: .Some(rule_soft())
+            radius: 10.0
+        })
+        v.col("panel", ui.Box { w: .Fill, h: .Fill, style: panel_st, pad: ui.Insets.all(8.0) }, { mut v =>
+            if s.inputs.len() == 0u64 {
+                v.col("empty", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, { mut v =>
+                    v.text("hint", "No files yet — add files or folders; folders are walked recursively.", text_style(mut v, 12.0, ui.FACE_MONO, faint()))
+                })
+            } else {
+                v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }, { mut v =>
+                    for i in 0..s.inputs.len() {
+                        v.row_ix(i, ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: 10.0, pad: ui.Insets.xy(8.0, 3.0) }, { mut v =>
+                            v.text("path", elide_left(s.inputs[i], 76u64), text_style(mut v, 12.0, ui.FACE_MONO, dim()))
+                            ghost_button(mut v, "rm", "Remove", Msg.RemoveInput(i))
+                        })
+                    }
+                })
+            }
+        })
+
+        // output
+        picker_row(mut v, "outrow", s.output, PickerSpec { label: "Archive file", placeholder: "Choose where to save the archive…", button: "Choose…" }, Msg.ChooseOutput)
+
+        // level
+        v.row("levelrow", ui.Box { w: .Fill, align: .Center, gap: 8.0 }, { mut v =>
+            v.text("levellabel", "Level", text_style(mut v, 12.0, ui.FACE_MEDIUM, dim()))
+            level_button(mut v, "lvl1", "Fast · 1", s.level == 1u64, Msg.SetLevel(1u64))
+            level_button(mut v, "lvl6", "Balanced · 6", s.level == 6u64, Msg.SetLevel(6u64))
+            level_button(mut v, "lvl9", "Max · 9", s.level == 9u64, Msg.SetLevel(9u64))
+            v.spacer("grow2", .Fill, .Fixed { pt: 1.0 })
+            v.text("levenote", "${s.workers} workers · parallel DEFLATE", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+        })
+
+        // action
+        v.row("actions", ui.Box { w: .Fill, align: .Center, justify: .End }, { mut v =>
+            primary_button(mut v, "compress", "Compress", Msg.Compress, s.inputs.len() > 0u64 && s.output.len() > 0u64)
+        })
+    })
+}
+
+priv fn draw_extract(s: State, mut v: ui.View<Msg>) {
+    v.col("extract", ui.Box { w: .Fill, h: .Fill, gap: 14.0 }, { mut v =>
+        picker_row(mut v, "archrow", s.archive, PickerSpec { label: "Archive", placeholder: "Choose a .zip archive…", button: "Choose archive…" }, Msg.ChooseArchive)
+        picker_row(mut v, "destrow", s.dest, PickerSpec { label: "Extract to", placeholder: "Choose a destination folder…", button: "Choose folder…" }, Msg.ChooseDest)
+        v.text("exhint", "Every member is checked against CRC-32 before writing. Unsafe paths (…/ and absolute paths) are skipped.", text_style(mut v, 11.5, ui.FACE_MONO, faint()))
+        v.spacer("grow3", .Fill, .Fill)
+        v.row("actions", ui.Box { w: .Fill, align: .Center, justify: .End }, { mut v =>
+            primary_button(mut v, "extract", "Extract", Msg.Extract, s.archive.len() > 0u64 && s.dest.len() > 0u64)
+        })
+    })
+}
+
+priv fn draw_status(s: State, mut v: ui.View<Msg>) {
+    let status_color = if s.status_kind == 2u64 { red_hi() } else if s.status_kind == 1u64 { ink() } else { faint() }
+    let msg = if s.status.len() == 0u64 {
+        "Ready — ZIP archives written in Blood."
+    } else {
+        elide_left(s.status, 110u64)
+    }
+    v.row("status", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: 12.0, pad: ui.Insets.xy(0.0, 8.0) }, { mut v =>
+        v.text("status-text", msg, text_style(mut v, 12.0, ui.FACE_MONO, status_color))
+        v.text("status-right", "level ${s.level} · ${s.workers} workers", text_style(mut v, 11.0, ui.FACE_MONO, faint()))
+    })
+}
+
+// ------------------------------- operations --------------------------------
+
+@derive(Copy, Eq, Show)
+pub struct CompressSummary {
+    pub count: u64,
+    pub input_bytes: u64,
+    pub output_bytes: u64,
+}
+
+priv fn do_compress(inputs: Vec<str>, output: str, level: u8) -> Result<CompressSummary, str> needs { std.sys.Fs, std.tasks.Tasks } {
+    let entries = try { bloodzip.entries_from_paths(inputs)? } catch {
+        e => return .Err("Cannot read input: $e")
+    }
+    if entries.len() == 0u64 {
+        return .Err("Nothing to archive — add files or folders first.")
+    }
+    let input_bytes: u64 = 0
+    for e in entries {
+        input_bytes = input_bytes + e.data.len()
+    }
+    let zip = try { bloodzip.create_parallel(entries, level, 0)? } catch {
+        _ => return .Err("Archive too large for ZIP (4 GiB / 65535 entries).")
+    }
+    let output_bytes = zip.len()
+    try { std.sys.Fs.write(output, zip)? } catch {
+        _ => return .Err("Cannot write $output")
+    }
+    .Ok(CompressSummary { count: entries.len(), input_bytes: input_bytes, output_bytes: output_bytes })
+}
+
+priv fn do_extract(archive: str, dest: str) -> Result<bloodzip.ExtractReport, str> needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read(archive)? } catch {
+        _ => return .Err("Cannot read $archive")
+    }
+    let report = try { bloodzip.extract_to(data, dest)? } catch {
+        std.sys.IoError { .. } => return .Err("I/O error while extracting into $dest")
+        _ => return .Err("Bad archive — CRC check failed or the zip is unreadable.")
+    }
+    .Ok(report)
+}
+
+priv fn has_path(paths: Vec<str>, p: str) -> bool {
+    for x in paths {
+        if x == p {
+            return true
+        }
+    }
+    false
+}
+
+priv fn default_extract_dir(archive: str) -> str {
+    let base = bloodzip.base_name(archive)
+    let stem = if base.ends_with(".zip") {
+        base[0..(base.len() - 4u64)].clone()
+    } else {
+        base
+    }
+    let parent = std.path.parent(archive) ?? "."
+    if parent.len() == 0 {
+        stem
+    } else {
+        std.path.join(parent, stem)
+    }
+}
+
+priv fn open_picker(opts: ui.desktop.OpenFileOptions) -> Result<Option<Vec<str>>, str> needs { ui.desktop.Host } {
+    let picked = try { ui.desktop.open_files(opts)? } catch {
+        e => return .Err("File picker failed: $e")
+    }
+    .Ok(picked)
+}
+
+priv fn save_picker(opts: ui.desktop.SaveFileOptions) -> Result<Option<str>, str> needs { ui.desktop.Host } {
+    let picked = try { ui.desktop.save_file(opts)? } catch {
+        e => return .Err("Save dialog failed: $e")
+    }
+    .Ok(picked)
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, ui.desktop.Host, std.tasks.Tasks } {
+    match msg {
+        .Tab(t) => {
+            s.tab = t
+        }
+        .AddFiles => {
+            let opts = ui.desktop.OpenFileOptions {
+                title: .Some("Add files or folders")
+                can_choose_files: true
+                can_choose_directories: true
+                allows_multiple: true
+            }
+            match open_picker(opts) {
+                .Ok(.Some(paths)) => {
+                    for p in move paths {
+                        if !has_path(s.inputs, p) {
+                            s.inputs.push(p)
+                        }
+                    }
+                    if s.output.len() == 0u64 && s.inputs.len() > 0u64 {
+                        s.output = bloodzip.default_archive_path(s.inputs[0])
+                    }
+                    s.status = ""
+                    s.status_kind = 0u64
+                }
+                .Ok(.None) => {}
+                .Err(e) => {
+                    s.status = e
+                    s.status_kind = 2u64
+                }
+            }
+        }
+        .RemoveInput(i) => {
+            if i < s.inputs.len() {
+                let kept: Vec<str> = Vec.new<str>()
+                let k: u64 = 0
+                for x in move std.mem.take(mut s.inputs) {
+                    if k != i {
+                        kept.push(x)
+                    }
+                    k = k + 1u64
+                }
+                s.inputs = move kept
+                if s.inputs.len() == 0u64 {
+                    s.output = ""
+                }
+            }
+        }
+        .ClearInputs => {
+            s.inputs.clear()
+            s.output = ""
+        }
+        .ChooseOutput => {
+            let default_name: Option<str> = if s.output.len() > 0u64 {
+                .Some(bloodzip.base_name(s.output))
+            } else if s.inputs.len() > 0u64 {
+                .Some(bloodzip.base_name(bloodzip.default_archive_path(s.inputs[0])))
+            } else {
+                .None
+            }
+            let opts = ui.desktop.SaveFileOptions {
+                title: .Some("Save archive")
+                prompt: .Some("Save")
+                default_name: default_name
+            }
+            match save_picker(opts) {
+                .Ok(.Some(path)) => s.output = path,
+                .Ok(.None) => {},
+                .Err(e) => {
+                    s.status = e
+                    s.status_kind = 2u64
+                }
+            }
+        }
+        .SetLevel(l) => {
+            s.level = l
+        }
+        .Compress => {
+            if s.inputs.len() > 0u64 && s.output.len() > 0u64 {
+                let res = do_compress(s.inputs.clone(), s.output.clone(), s.level.to_u8())
+                match res {
+                    .Ok(r) => {
+                        let ratio = if r.input_bytes > 0u64 { (r.output_bytes * 100u64) / r.input_bytes } else { 0u64 }
+                        s.status = "Wrote ${s.output} · ${r.count} items · ${fmt_bytes(r.input_bytes)} → ${fmt_bytes(r.output_bytes)} (${ratio}%)"
+                        s.status_kind = 1u64
+                    }
+                    .Err(e) => {
+                        s.status = e
+                        s.status_kind = 2u64
+                    }
+                }
+            }
+        }
+        .ChooseArchive => {
+            let opts = ui.desktop.OpenFileOptions {
+                title: .Some("Choose a ZIP archive")
+                can_choose_files: true
+                can_choose_directories: false
+                allows_multiple: false
+            }
+            match open_picker(opts) {
+                .Ok(.Some(paths)) => {
+                    if paths.len() > 0u64 {
+                        s.archive = paths[0].clone()
+                        if s.dest.len() == 0u64 {
+                            s.dest = default_extract_dir(s.archive)
+                        }
+                        s.status = ""
+                        s.status_kind = 0u64
+                    }
+                }
+                .Ok(.None) => {}
+                .Err(e) => {
+                    s.status = e
+                    s.status_kind = 2u64
+                }
+            }
+        }
+        .ChooseDest => {
+            let opts = ui.desktop.OpenFileOptions {
+                title: .Some("Choose a destination folder")
+                prompt: .Some("Choose")
+                can_choose_files: false
+                can_choose_directories: true
+                allows_multiple: false
+            }
+            match open_picker(opts) {
+                .Ok(.Some(paths)) => {
+                    if paths.len() > 0u64 {
+                        s.dest = paths[0].clone()
+                    }
+                }
+                .Ok(.None) => {}
+                .Err(e) => {
+                    s.status = e
+                    s.status_kind = 2u64
+                }
+            }
+        }
+        .Extract => {
+            if s.archive.len() > 0u64 && s.dest.len() > 0u64 {
+                let res = do_extract(s.archive.clone(), s.dest.clone())
+                match res {
+                    .Ok(report) => {
+                        s.status = "Extracted ${report.written} files to ${s.dest}"
+                        if report.skipped > 0u64 {
+                            s.status.push(" · skipped ${report.skipped} unsafe entries")
+                        }
+                        s.status_kind = 1u64
+                    }
+                    .Err(e) => {
+                        s.status = e
+                        s.status_kind = 2u64
+                    }
+                }
+            }
+        }
+        .Noop => (),
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host, std.tasks.PoolTasks } {
+        let s = new_state()
+        s.workers = std.tasks.Tasks.width()
+        ui.run("BloodZip", 860.0, 660.0, move s, draw, on)
+    }
+}

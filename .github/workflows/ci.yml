@@ -16,9 +16,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: lib
     steps:
       - uses: actions/checkout@v4
 
@@ -31,18 +28,23 @@ jobs:
         if: runner.os == 'Linux'
         run: command -v clang || (sudo apt-get update && sudo apt-get install -y clang)
 
-      - name: Check
+      - name: Check (workspace)
         run: blood check
 
-      - name: Test
+      - name: Test (workspace)
         run: blood test
 
-      - name: Lint
+      - name: Lint (workspace)
         run: blood lint
 
-      - name: Build (release)
-        run: blood build --release bloodzip.main -o bloodzip
+      - name: Build CLI (release)
+        working-directory: cli
+        run: blood build --release bloodzip.cli.main -o bloodzip
 
       - name: Smoke test (ZIP interop)
-        working-directory: .
-        run: sh scripts/smoke.sh lib/bloodzip
+        run: sh scripts/smoke.sh cli/bloodzip
+
+      - name: Build macOS GUI (release)
+        if: runner.os == 'macOS'
+        working-directory: gui
+        run: blood build --release bloodzip.gui.main -o bloodzip-gui

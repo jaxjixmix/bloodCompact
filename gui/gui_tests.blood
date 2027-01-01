@@ -1,0 +1,98 @@
+namespace bloodzip.gui
+
+priv fn blob(s: str) -> Vec<u8> {
+    std.bytes.of_str(s)
+}
+
+test "tabs, level and input list messages" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks, ui.desktop.Host.Memory } {
+        let s = new_state()
+        let _ = on(mut s, Msg.Tab(1u64), ui.Cmds.new<Msg>())
+        assert s.tab == 1u64
+        let _ = on(mut s, Msg.SetLevel(9u64), ui.Cmds.new<Msg>())
+        assert s.level == 9u64
+
+        s.inputs.push("a.txt")
+        s.inputs.push("b.txt")
+        s.inputs.push("c.txt")
+        s.output = "/tmp/x.zip"
+        let _ = on(mut s, Msg.RemoveInput(1u64), ui.Cmds.new<Msg>())
+        assert s.inputs.len() == 2u64
+        assert s.inputs[0] == "a.txt"
+        assert s.inputs[1] == "c.txt"
+
+        let _ = on(mut s, Msg.ClearInputs, ui.Cmds.new<Msg>())
+        assert s.inputs.len() == 0u64
+        assert s.output == ""
+    }
+}
+
+test "path helpers" {
+    assert has_path(["a", "b"], "b")
+    assert !has_path(["a", "b"], "c")
+    assert elide_left("short", 10u64) == "short"
+    assert elide_left("/Users/x/Documents/report.pdf", 12u64) == "…/report.pdf"
+    assert fmt_bytes(512u64) == "512 B"
+    assert fmt_bytes(2048u64) == "2 KB"
+    assert fmt_bytes(31457280u64) == "30.0 MB"
+    assert item_count(1u64) == "1 item"
+    assert item_count(4u64) == "4 items"
+}
+
+test "compress and extract round trip through the GUI handlers" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks, ui.desktop.Host.Memory } {
+        let td = std.r#test.TempDir.with_prefix("bloodzip-gui")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+
+        let srcdir = std.path.join(root.clone(), "src")
+        std.sys.Fs.make_dir_all(srcdir.clone())?
+        std.sys.Fs.write(std.path.join(srcdir.clone(), "hello.txt"), blob("hello bloodzip\nhello bloodzip\n"))?
+        std.sys.Fs.write(std.path.join(root.clone(), "plain.txt"), blob("plain"))?
+
+        // Create tab: two inputs -> archive next to the first one.
+        let s = new_state()
+        s.inputs.push(srcdir.clone())
+        s.inputs.push(std.path.join(root.clone(), "plain.txt"))
+        s.output = std.path.join(root.clone(), "out.zip")
+        s.level = 6u64
+        let _ = on(mut s, Msg.Compress, ui.Cmds.new<Msg>())
+        assert s.status_kind == 1u64
+        assert s.status.contains("Wrote")
+        assert std.sys.Fs.exists(std.path.join(root.clone(), "out.zip"))?
+
+        // Extract tab: extract into a fresh folder.
+        s.tab = 1u64
+        s.archive = std.path.join(root.clone(), "out.zip")
+        s.dest = std.path.join(root.clone(), "outdir")
+        let _ = on(mut s, Msg.Extract, ui.Cmds.new<Msg>())
+        assert s.status_kind == 1u64
+        let got = std.sys.Fs.read(std.path.join(std.path.join(root.clone(), "outdir"), "src/hello.txt"))?
+        assert got == blob("hello bloodzip\nhello bloodzip\n")
+        let plain = std.sys.Fs.read(std.path.join(std.path.join(root.clone(), "outdir"), "plain.txt"))?
+        assert plain == blob("plain")
+
+        // A missing archive is reported, not swallowed.
+        s.archive = std.path.join(root.clone(), "missing.zip")
+        let _ = on(mut s, Msg.Extract, ui.Cmds.new<Msg>())
+        assert s.status_kind == 2u64
+        assert s.status.contains("Cannot read")
+    }
+}
+
+test "draw builds a frame for both tabs" {
+    let a = new_state()
+    let wa = ui.Scene.open<Msg>(128, 860.0, 660.0)
+    let sha = ui.FakeShell {}
+    let ka = wa.step_with(a, mut sha, ui.OutlineText {}, draw)
+    assert ka is ui.engine.FrameKind.Rebuild { .. }
+
+    let b = new_state()
+    b.tab = 1u64
+    b.archive = "/tmp/example.zip"
+    b.dest = "/tmp/example"
+    let wb = ui.Scene.open<Msg>(128, 860.0, 660.0)
+    let shb = ui.FakeShell {}
+    let kb = wb.step_with(b, mut shb, ui.OutlineText {}, draw)
+    assert kb is ui.engine.FrameKind.Rebuild { .. }
+}

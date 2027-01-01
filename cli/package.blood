@@ -1,0 +1,8 @@
+Package {
+    name: "bloodzip.cli"
+    version: "0.2.0"
+    entry: "bloodzip.cli.main"
+    deps: [
+        Dep { name: "bloodzip", source: .Path { path: "../lib" } }
+    ]
+}

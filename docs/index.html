@@ -182,6 +182,7 @@ tr.own td{background:rgba(224,69,79,.08)}
     <nav class="site-nav" aria-label="Primary">
       <a href="#numbers">Numbers</a>
       <a href="#capabilities">Capabilities</a>
+      <a href="#app">App</a>
       <a href="#status">Status</a>
       <a href="https://github.com/jaxjixmix/bloodCompact">GitHub</a>
     </nav>
@@ -199,7 +200,7 @@ tr.own td{background:rgba(224,69,79,.08)}
         <a class="btn" href="https://github.com/jaxjixmix/bloodCompact">View source on GitHub</a>
         <a class="text-link" href="#numbers">Read the benchmarks</a>
       </div>
-      <p class="hero-note">BloodZip 0.2.0: ZIP library with block-parallel DEFLATE, CLI and 13 tests in lib/. No packaged releases yet — build it in one command.</p>
+      <p class="hero-note">BloodZip 0.2.0: library, CLI and a native macOS app in one Blood workspace. No packaged releases yet — build it in one command.</p>
       <svg class="pulse" viewBox="0 0 1000 16" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path class="line" d="M0 8H440M480 8H1000" vector-effect="non-scaling-stroke"/>
         <path class="spike" d="M440 8l10-6 8 12 9-14 8 12 5-4" vector-effect="non-scaling-stroke"/>
@@ -384,8 +385,9 @@ tr.own td{background:rgba(224,69,79,.08)}
     </ul>
 
     <pre class="cmd" tabindex="0" aria-label="Build BloodZip and run the benchmarks"><code>git clone https://github.com/jaxjixmix/bloodCompact.git
-cd bloodCompact/lib
-blood build --release bloodzip.main -o bloodzip
+cd bloodCompact
+blood test                                # 17 tests: library + GUI
+cd cli && blood build --release bloodzip.cli.main -o bloodzip
 ./bloodzip bench -l 6 some-file           # single-thread + 8-worker timings
 python3 ../benchmarks/bench.py            # all engines</code></pre>
   </section>
@@ -393,7 +395,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
   <section class="wrap section" id="capabilities">
     <div class="sec-head">
       <h2>What it is</h2>
-      <p>A ZIP archive engine written in Blood on top of the language's own DEFLATE, with block-parallel compression. A CLI ships today; a desktop app is planned. CRC-32, headers, the central directory and the parallel stitching are ours — nothing is shelled out.</p>
+      <p>A ZIP archive engine written in Blood on top of the language's own DEFLATE, with block-parallel compression. A CLI and a native macOS app ship today, both wrapping the same library. CRC-32, headers, the central directory and the parallel stitching are ours — nothing is shelled out.</p>
     </div>
 
     <div class="specs">
@@ -403,7 +405,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
       </div>
       <div class="spec">
         <h3>Interfaces</h3>
-        <p>A CLI today: zip, unzip, list, test, and bench. A desktop app built with Tauri and React is planned to drive the same binary, with native dialogs and context-menu entries on macOS, Windows and Linux.</p>
+        <p>A CLI (zip, unzip, list, test, bench) and a native macOS app in <code>gui/</code> with Create archive and Extract tabs and system file pickers. Planned: Finder services, scheduling, and Windows and Linux fronts.</p>
       </div>
       <div class="spec">
         <h3>Automation</h3>
@@ -416,18 +418,30 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
     </div>
   </section>
 
+  <section class="wrap section" id="app">
+    <div class="sec-head">
+      <h2>The app</h2>
+      <p>A native macOS window written in Blood on the <code>ui</code> package: no Electron, no web view. Create archive adds files or folders through the system picker, picks the .zip and level 1 / 6 / 9, and compresses on the worker pool. Extract verifies every member's CRC-32 before writing and skips unsafe paths.</p>
+    </div>
+    <figure>
+      <img src="gui-create.png" alt="BloodZip macOS app, Create archive tab: file list, archive destination, level selector and Compress button" style="width: 100%; display: block; border: 1px solid var(--rule); border-radius: 2px;">
+      <figcaption style="margin-top: 12px; font-family: var(--mono); font-size: 12px; color: var(--ink-faint);">Create archive tab, rendered by the app (headless render on Apple M2 with sample data). Extract tab: <a href="https://github.com/jaxjixmix/bloodCompact/blob/main/docs/gui-extract.png">docs/gui-extract.png</a>.</figcaption>
+    </figure>
+  </section>
+
   <section class="wrap section" id="status">
     <div class="sec-head">
       <h2>Where it stands</h2>
-      <p>BloodZip 0.2.0 is a working library and CLI with tests. What is not built yet is listed plainly.</p>
+      <p>BloodZip 0.2.0 is a working library, CLI and native macOS app with tests. What is not built yet is listed plainly.</p>
     </div>
 
     <div class="status-grid">
       <div class="status-col">
         <h3>Built</h3>
         <ul>
-          <li>BloodZip 0.2.0: ZIP writer/reader, slicing-by-8 CRC-32 with combine, stored + DEFLATE members, block-parallel DEFLATE (2 MiB chunks, stitched streams), CLI (zip, unzip, list, test, bench), 13 tests</li>
+          <li>BloodZip 0.2.0: ZIP writer/reader, slicing-by-8 CRC-32 with combine, stored + DEFLATE members, block-parallel DEFLATE (2 MiB chunks, stitched streams), CLI, 17 tests</li>
           <li>Level 6 with 8 workers: 555 / 468 MB/s (text / binary) — 2.2–2.8× libdeflate's 8-core path; 35–46× 7-Zip's ZIP</li>
+          <li>Native macOS app (<code>gui/</code>, Blood <code>ui</code> + <code>ui.desktop</code>): Create archive / Extract tabs, system file pickers, parallel compression, CRC-checked safe extraction</li>
           <li>Architecture, competitive analysis, roadmap and benchmark harness</li>
         </ul>
       </div>
@@ -436,7 +450,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
         <ul>
           <li>Parallel decode; streaming I/O for large files</li>
           <li>zstd and LZMA2 members; encryption and archive repair</li>
-          <li>Tauri desktop shell; context menus and scheduling on macOS, Windows and Linux</li>
+          <li>Finder services and scheduling; Windows and Linux front ends</li>
         </ul>
       </div>
       <div class="status-col later">
@@ -444,7 +458,7 @@ python3 ../benchmarks/bench.py            # all engines</code></pre>
         <ul>
           <li>No signed releases, installers or App Store listing — build from source</li>
           <li>WinZip and RAR not benchmarked (not installed)</li>
-          <li>No desktop UI yet — UI latency unmeasured</li>
+          <li>App is ad-hoc signed, not notarized; UI latency unmeasured</li>
         </ul>
       </div>
     </div>

@@ -57,5 +57,7 @@ Thumbs.db
 test_data/
 benchmarks/results/
 
-# BloodZip CLI build output
-lib/bloodzip
+# BloodZip build outputs
+cli/bloodzip
+gui/bloodzip-gui
+dist/
