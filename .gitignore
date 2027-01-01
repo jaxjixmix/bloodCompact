@@ -61,3 +61,4 @@ benchmarks/results/
 cli/bloodzip
 gui/bloodzip-gui
 dist/
+lib/bloodzip
